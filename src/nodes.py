@@ -33,10 +33,11 @@ from src.utils import (
     salary_stats,
 )
 
-# Fewer on Vercel so a run fits in one 300s request; MAX_ANALYSE overrides either default
-MAX_ANALYSED = int(os.getenv("MAX_ANALYSE") or (50 if os.getenv("VERCEL") else 300))
+ON_VERCEL = bool(os.getenv("VERCEL"))
+# Fewer on Vercel so a run fits in its time budget; MAX_ANALYSE overrides either default
+MAX_ANALYSED = int(os.getenv("MAX_ANALYSE") or (30 if ON_VERCEL else 300))
 # 20 postings per call went over Groq's free-tier 8k tokens-per-minute limit
-SKILL_BATCH_SIZE = 8
+SKILL_BATCH_SIZE = 15 if ON_VERCEL else 8  # bigger batches on Vercel: fewer calls, faster run
 SENIORITY_WORDS = {"senior", "sr", "sr.", "junior", "jr", "jr.", "lead", "principal", "staff", "head", "chief"}
 # Words that don't say anything about what the job actually is
 FILLER_WORDS = SENIORITY_WORDS | {"the", "and", "or", "of", "for", "in", "a", "an", "to", "with", "i", "ii", "iii", "-", "&", "/"}
@@ -327,8 +328,8 @@ def broaden(state: AgentState):
 
     if retry == 1:
         plan["max_days_old"] = 60
-        plan["pages"] = 2
-        changes.append("looked back 60 days, fetched 2 pages")
+        plan["pages"] = 1 if ON_VERCEL else 2  # one page on Vercel to save time
+        changes.append(f"looked back 60 days, fetched {plan['pages']} page(s)")
         generic = " ".join(w for w in state["role"].split() if w.lower() not in SENIORITY_WORDS)
         if generic and generic.lower() not in [t.lower() for t in plan["titles"]]:
             plan["titles"] = plan["titles"] + [generic]

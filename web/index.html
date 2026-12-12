@@ -461,17 +461,46 @@ async function streamEvents(url, body, onEvent) {
   if (buffer.trim()) onEvent(JSON.parse(buffer));
 }
 
+const MAX_RECOVERIES = 4;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function logResuming(text) {
+  setCurrent(null);
+  logRow('<span class="mark" aria-hidden="true">↻</span>', "resume", text);
+  setCurrent("resume", "Resuming from last step");
+}
+
+// Runs a request; if the server hands over ("continue") or the connection drops before the run
+// finishes, picks the run up again from its last checkpoint via /api/continue.
 async function run(url, body) {
   setBusy(true);
-  let finished = false;
+  let failures = 0;
   try {
-    await streamEvents(url, body, (ev) => {
-      if (["done", "error", "interrupt"].includes(ev.type)) finished = true;
-      handleEvent(ev);
-    });
-    if (!finished) showError("The connection closed before the run finished.");
-  } catch (err) {
-    showError(err.message || "Could not reach the server.");
+    for (;;) {
+      let outcome = null, problem = null;
+      try {
+        await streamEvents(url, body, (ev) => {
+          if (ev.type === "start" && ev.thread_id) threadId = ev.thread_id;
+          if (ev.type === "step") failures = 0; // progress, so the run isn't stuck
+          if (ev.type === "continue") outcome = "continue";
+          else if (["done", "error", "interrupt"].includes(ev.type)) outcome = "finished";
+          handleEvent(ev);
+        });
+      } catch (err) {
+        problem = err.message || "Could not reach the server.";
+      }
+      if (outcome === "finished") return;
+      if (!threadId || failures >= MAX_RECOVERIES) {
+        showError(problem || "The connection closed before the run finished.");
+        return;
+      }
+      failures += 1;
+      logResuming(outcome === "continue" ? "Time limit reached - resuming from last step"
+                                         : "Connection reset - resuming from last step");
+      await sleep(2000);
+      url = "/api/continue";
+      body = { thread_id: threadId, user_id: userId };
+    }
   } finally {
     setBusy(false);
   }

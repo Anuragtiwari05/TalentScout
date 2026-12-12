@@ -11,19 +11,19 @@ Add these in Vercel under Project → Settings → Environment Variables:
 |---|---|---|
 | `GROQ_API_KEY` | yes | LLM calls |
 | `RAPIDAPI_KEY` | yes | JSearch, the main job source |
-| `JOBSPIPE_API_KEY` | no | Fallback job source when JSearch returns under 10 postings |
+| `JOBSPIPE_API_KEY` | no | Fallback job source when JSearch returns under 20 postings, and on every retry |
 | `DATABASE_URL` | yes on Vercel | Neon connection string (the `-pooler` host). Without it, a paused run can't be resumed by another instance |
 | `GROQ_MODEL` | no | Defaults to `llama-3.3-70b-versatile` |
 | `GROQ_FAST_MODEL` | no | Defaults to `llama-3.1-8b-instant` |
 | `GOOGLE_API_KEY` | no | Adds Gemini 2.5 Flash as the last fallback model |
 
-Vercel sets `VERCEL=1` itself. The app then caches to `/tmp/scout-cache` and analyses at most 50 postings
+Vercel sets `VERCEL=1` itself. The app then caches to `/tmp/scout-cache` and analyses at most 30 postings
 (override with `MAX_ANALYSE`).
 
 ## 2. Steps
 
 1. Push the repo to GitHub.
-2. In Vercel: Add New → Project → import the repo. No build settings needed (`vercel.json` routes everything to `app.py`).
+2. In Vercel: Add New → Project → import the repo. No build settings needed: Vercel detects the FastAPI app in `app.py`.
 3. Add the environment variables above.
 4. Deploy. The tables are created on the first request.
 
@@ -39,7 +39,7 @@ Vercel sets `VERCEL=1` itself. The app then caches to `/tmp/scout-cache` and ana
 
 ## 4. Known limits
 
-- One request can run for at most 300 seconds. A full run with many postings can get close, so it is capped at 50 postings on Vercel.
+- One request can run for at most 300 seconds. A full run with many postings can get close, so on Vercel it analyses at most 30 postings and a run that hits 230s carries on in a new request from its last step.
 - Free API quotas: JSearch (RapidAPI), JobsPipe and Groq all have small free tiers. Groq rate limits show up
   as slower runs (the app waits and retries, then falls back to the other model).
 - The fixed FX rates in `src/utils.py` are approximate.

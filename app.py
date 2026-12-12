@@ -1,5 +1,9 @@
 import functools
 import json
+import queue
+import threading
+import time
+import traceback
 import uuid
 from pathlib import Path
 
@@ -16,6 +20,10 @@ from src.utils import annual_salary
 WEB_DIR = Path(__file__).resolve().parent / "web"
 INDEX = WEB_DIR / "index.html"
 SAMPLE_POSTINGS = 15
+HEARTBEAT_SECONDS = 8  # send a ping if the graph is quiet this long, so proxies keep the connection open
+TIME_BUDGET_SECONDS = 230  # stop between nodes after this, before Vercel's 300s limit cuts the request
+# Graph runs in progress in this process: thread_id -> (worker thread, stop flag)
+_RUNNING = {}
 
 app = FastAPI(title="Talent Market Scout")
 
@@ -35,6 +43,11 @@ class RunRequest(BaseModel):
     remote: str | bool | None = None
     currency: str | None = None
     approve_plan: bool = False
+    user_id: str | None = None
+
+
+class ContinueRequest(BaseModel):
+    thread_id: str
     user_id: str | None = None
 
 
@@ -93,37 +106,112 @@ def _config(thread_id, user_id):
     return {"configurable": {"thread_id": thread_id, "user_id": user_id or "default"}}
 
 
+def _log_failure(thread_id, where, e):
+    """Print to stdout so the error shows up in Vercel's logs."""
+    print(f"[stream] thread {thread_id} failed {where}: {type(e).__name__}: {e}", flush=True)
+    traceback.print_exc()
+
+
+def _produce(graph, payload, config, out, stop, started):
+    """Run the graph (in a worker thread) and put its updates on `out`.
+
+    Stops between nodes when asked to, or when the time budget is used up. Progress is already
+    checkpointed at that point, so /api/continue picks up from the last finished node.
+    """
+    thread_id = config["configurable"]["thread_id"]
+    last_node = "start"
+    try:
+        for update in graph.stream(payload, config, stream_mode="updates"):
+            out.put(("update", update))
+            last_node = next(iter(update), last_node)
+            if stop.is_set():
+                return
+            if time.monotonic() - started > TIME_BUDGET_SECONDS:
+                out.put(("continue", None))
+                return
+        out.put(("end", None))
+    except Exception as e:
+        # The checkpoint's `next` is the node that was running when it failed
+        try:
+            where = "node '" + ", ".join(graph.get_state(config).next) + "'"
+        except Exception:
+            where = ""
+        where = where if where != "node ''" else f"the node after '{last_node}'"
+        _log_failure(thread_id, f"in {where}", e)
+        out.put(("error", f"{type(e).__name__} in {where}: {e}"))
+
+
+def _wait_for_previous(thread_id):
+    """If a dropped connection left this thread's graph running here, stop it at its next node and wait."""
+    previous = _RUNNING.get(thread_id)
+    if previous and previous[0].is_alive():
+        previous[1].set()
+        while previous[0].is_alive():
+            previous[0].join(HEARTBEAT_SECONDS)
+            yield _line({"type": "ping"})
+
+
 def _stream(payload, thread_id, user_id):
-    """Run the graph and translate its updates into NDJSON events."""
+    """Run the graph and translate its updates into NDJSON events, with pings and a time budget."""
     config = _config(thread_id, user_id)
+    started = time.monotonic()
     # First line straight away, so proxies (and Vercel) start streaming before the graph is built
     yield _line({"type": "start", "thread_id": thread_id})
     try:
         graph = get_graph()
         for key in REQUIRED_KEYS:
             get_required(key)
-        for update in graph.stream(payload, config, stream_mode="updates"):
-            for node, value in update.items():
-                if node == "__interrupt__":
-                    pause = value[0].value
-                    yield _line({
-                        "type": "interrupt",
-                        "kind": pause.get("type", "questions"),
-                        "thread_id": thread_id,
-                        "questions": pause.get("questions", []),
-                        "plan": pause.get("plan"),
-                    })
-                    return
-                yield _line({"type": "step", "node": node})
-
-        values = graph.get_state(config).values
-        if values.get("brief"):
-            yield _line(_done_event(values))
-        else:
-            message = "; ".join(values.get("errors", [])) or "The run ended without a brief."
-            yield _line({"type": "error", "message": message})
     except Exception as e:
+        _log_failure(thread_id, "before starting", e)
         yield _line({"type": "error", "message": str(e) or e.__class__.__name__})
+        return
+
+    yield from _wait_for_previous(thread_id)
+    updates, stop = queue.Queue(), threading.Event()
+    worker = threading.Thread(target=_produce, args=(graph, payload, config, updates, stop, started), daemon=True)
+    _RUNNING[thread_id] = (worker, stop)
+    worker.start()
+    try:
+        while True:
+            try:
+                kind, value = updates.get(timeout=HEARTBEAT_SECONDS)
+            except queue.Empty:
+                yield _line({"type": "ping"})
+                continue
+
+            if kind == "update":
+                for node, data in value.items():
+                    if node == "__interrupt__":
+                        pause = data[0].value
+                        yield _line({
+                            "type": "interrupt",
+                            "kind": pause.get("type", "questions"),
+                            "thread_id": thread_id,
+                            "questions": pause.get("questions", []),
+                            "plan": pause.get("plan"),
+                        })
+                        return
+                    yield _line({"type": "step", "node": node})
+            elif kind == "continue":
+                yield _line({"type": "continue", "thread_id": thread_id})
+                return
+            elif kind == "error":
+                yield _line({"type": "error", "message": value})
+                return
+            else:  # end
+                values = graph.get_state(config).values
+                if values.get("brief"):
+                    yield _line(_done_event(values))
+                else:
+                    message = "; ".join(values.get("errors", [])) or "The run ended without a brief."
+                    yield _line({"type": "error", "message": message})
+                return
+    except Exception as e:
+        _log_failure(thread_id, "while streaming", e)
+        yield _line({"type": "error", "message": str(e) or e.__class__.__name__})
+    finally:
+        # Client gone or stream over: let the worker stop at the next node boundary
+        stop.set()
 
 
 def _ndjson(events):
@@ -170,6 +258,21 @@ def resume(req: ResumeRequest):
     else:
         reply = req.plan or "ok"
     return _ndjson(_stream(Command(resume=reply), req.thread_id, req.user_id))
+
+
+@app.post("/api/continue")
+def continue_run(req: ContinueRequest):
+    """Pick a run up from its last checkpoint, after a time-budget stop or a dropped connection."""
+    config = _config(req.thread_id, req.user_id)
+    try:
+        state = get_graph().get_state(config)
+    except Exception as e:
+        _log_failure(req.thread_id, "reading state for continue", e)
+        return _ndjson(iter([_line({"type": "error", "message": str(e) or e.__class__.__name__})]))
+    if not state.values:
+        return _ndjson(iter([_line({"type": "error", "message": "This run has expired. Please start again."})]))
+    # None as input means "carry on from the last checkpoint"; a pending pause is asked again
+    return _ndjson(_stream(None, req.thread_id, req.user_id))
 
 
 # Registered last so the /api routes above win. Any other path gets the page, so a refresh never 404s.
