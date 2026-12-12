@@ -8,8 +8,13 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 ![FastAPI](https://img.shields.io/badge/FastAPI-NDJSON%20stream-009688?logo=fastapi&logoColor=white)
 ![Groq](https://img.shields.io/badge/Groq-LLMs-F55036)
 ![Vercel](https://img.shields.io/badge/Vercel-ready-000000?logo=vercel&logoColor=white)
+[![Live demo](https://img.shields.io/badge/Live%20demo-talent--scout--gamma.vercel.app-1F4D3A)](https://talent-scout-gamma.vercel.app)
 
-**Live demo:** <LIVE_URL> · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
+**Live demo:** [talent-scout-gamma.vercel.app](https://talent-scout-gamma.vercel.app) · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
+
+> **Try it.** Open the [live app](https://talent-scout-gamma.vercel.app), enter role `Engineer` and location `Texas`, and tick
+> "Review search plan before fetching". Answer the two questions it asks (e.g. software, Austin), check the
+> title variants, then press "Looks good, fetch postings". A run takes about 1-3 minutes on the free API tiers.
 
 ![The brief](docs/screenshots/brief-header.png)
 *The brief: hiring outlook, summary and key numbers, all computed from live postings.*
@@ -78,8 +83,18 @@ The generated graph is in [docs/graph.md](docs/graph.md).
 ![Request form](docs/screenshots/request-form.png)
 *Request form: role, location, seniority, work mode, currency, optional plan review.*
 
+![Clarifying questions](docs/screenshots/pause-questions.png)
+*Human-in-the-loop on the live app: for 'Engineer, Texas' the agent pauses and asks which discipline and which city.*
+
+![Plan review](docs/screenshots/plan-review.png)
+*Second pause: the plan built from those answers (4 junior title variants, Austin) can be edited before any API call.*
+
 ![Run log](docs/screenshots/run-log.png)
 *Live run log streamed from the graph, including broaden retries.*
+
+![Austin brief](docs/screenshots/texas-brief.png)
+![Austin findings](docs/screenshots/findings-texas.png)
+*Resulting brief: Competitive outlook, pay from 12 of 30 postings with a p25-median-p75 strip, skills counted once per posting.*
 
 ![Skills](docs/screenshots/skills.png)
 *Top skills, counted once per posting with variants merged.*

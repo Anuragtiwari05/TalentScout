@@ -39,6 +39,8 @@ on Vercel. A Postgres store also keeps per-user preferences (currency, seniority
   two are merged. When the LLM returns nothing, keywords alone count (2 of 58 postings in the Bangalore sample).
 - **Relevance** is a keyword filter on titles. It can drop a valid posting or keep a loosely related one.
 - **FX rates are fixed**, so converted pay is approximate.
+- **Seniority is matched on titles only**, so a "junior" search can include mid and senior postings and skew pay upward (the Austin junior median came out around $147k).
+- **Soft skills** like "communication" are counted alongside technical skills; the next step is to report them separately.
 - **The LLM's phrasing** can overstate a trend even when the numbers are right; the figures are checked, the adjectives are not.
 
 ## What's next
