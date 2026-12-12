@@ -6,6 +6,10 @@ load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 RAPIDAPI_KEY = os.getenv("RAPIDAPI_KEY", "")
+# Optional fallback source; left empty (or as the .env placeholder) means the fallback is skipped
+JOBSPIPE_API_KEY = os.getenv("JOBSPIPE_API_KEY", "").strip()
+if JOBSPIPE_API_KEY.startswith("PASTE_"):
+    JOBSPIPE_API_KEY = ""
 # Adzuna was the original jobs source; no longer used
 ADZUNA_APP_ID = os.getenv("ADZUNA_APP_ID", "")
 ADZUNA_APP_KEY = os.getenv("ADZUNA_APP_KEY", "")

@@ -1,199 +1,224 @@
 # Talent Market Scout
 
-A command-line agent that takes a hiring request (a role and a location) and writes a short job market brief for it.
-If the request is vague, it stops and asks you a few questions first. It then pulls live job postings from the Adzuna API and works out demand, pay and the most requested skills in plain Python.
-An LLM turns those numbers into a brief, which is saved as Markdown and JSON.
+An agent that turns a hiring request ("Data Analyst in Bangalore") into an evidence-backed market brief built from live job postings.
 
-## Graph
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-1.x-1C3C3C)
+![LangChain](https://img.shields.io/badge/LangChain-1.x-1C3C3C)
+![FastAPI](https://img.shields.io/badge/FastAPI-NDJSON%20stream-009688?logo=fastapi&logoColor=white)
+![Groq](https://img.shields.io/badge/Groq-LLMs-F55036)
+![Vercel](https://img.shields.io/badge/Vercel-ready-000000?logo=vercel&logoColor=white)
 
-Full diagram and routing notes: [docs/graph.md](docs/graph.md)
+**Live demo:** <LIVE_URL> · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
+
+![The brief](docs/screenshots/brief-header.png)
+*The brief: hiring outlook, summary and key numbers, all computed from live postings.*
+
+## The problem
+
+Before opening a role, a hiring manager wants to know: how many companies are hiring for it, what they pay, and
+which skills they ask for. Finding out by hand means reading dozens of postings. This agent reads them and writes the summary.
+
+What it does:
+
+- Asks clarifying questions when the request is vague, and lets you review the search plan before it fetches.
+- Pulls recent postings from JSearch (Google for Jobs), with JobsPipe as a fallback, and widens the search if results are thin.
+- Computes demand, pay percentiles and skill shares in Python, so every number traces back to postings.
+- Writes a brief with a hiring outlook, findings with confidence tags, and a recommended title, salary band and lead skills.
+
+## Architecture
 
 ```mermaid
----
-config:
-  flowchart:
-    curve: linear
----
-graph TD;
-	__start__([<p>__start__</p>]):::first
-	intake(intake)
-	check_clarity(check_clarity)
-	ask_user(ask_user)
-	plan_search(plan_search)
-	fetch_postings(fetch_postings)
-	broaden(broaden)
-	analyse(analyse)
-	write_brief(write_brief)
-	__end__([<p>__end__</p>]):::last
-	__start__ --> intake;
-	analyse --> write_brief;
-	ask_user --> check_clarity;
-	broaden --> fetch_postings;
-	check_clarity -.-> ask_user;
-	check_clarity -.-> plan_search;
-	fetch_postings -.-> analyse;
-	fetch_postings -.-> broaden;
-	intake --> check_clarity;
-	plan_search --> fetch_postings;
-	write_brief --> __end__;
-	classDef default fill:#f2f0ff,line-height:1.2
-	classDef first fill-opacity:0
-	classDef last fill:#bfb6fc
+flowchart LR
+    UI[Browser UI] -->|POST /api/run, /api/resume| API[FastAPI<br/>NDJSON stream]
+    CLI[CLI main.py] --> Agent
+    API --> Agent[LangGraph agent]
+    Agent --> LLM[Groq LLMs<br/>primary + fallback]
+    Agent --> Tool[search_jobs tool]
+    Tool --> JS[JSearch<br/>primary]
+    Tool --> JP[JobsPipe<br/>fallback]
+    Agent <--> DB[(Neon Postgres<br/>checkpointer + Store)]
 ```
 
-## Tech
+```mermaid
+flowchart TD
+    intake --> check_clarity
+    check_clarity -->|unclear| ask_user["ask_user<br/>(interrupt)"]
+    ask_user --> check_clarity
+    check_clarity -->|clear| plan_search
+    plan_search --> approve_plan["approve_plan<br/>(optional interrupt)"]
+    approve_plan --> fetch_postings
+    fetch_postings -->|"< 30 postings and retries < 2"| broaden
+    broaden --> fetch_postings
+    fetch_postings -->|enough, or retries used| analyse
+    analyse --> write_brief
+    write_brief --> brief[(brief: JSON + Markdown)]
+```
 
-- **LangGraph**: the state graph, `interrupt()` for the clarifying questions, and a checkpointer (`MemorySaver`) so a paused run can be resumed.
-- **LangChain**: the `@tool` wrapper around the Adzuna search, `bind_tools`, and `with_structured_output`.
-- **Groq**, with two models:
-  - `GROQ_MODEL` (default `llama-3.3-70b-versatile`) checks clarity, plans the search and writes the brief.
-  - `GROQ_FAST_MODEL` (default `llama-3.1-8b-instant`) extracts skills from postings in batches of 20.
-- **Adzuna API**: live job postings for India, the US and the UK.
-- **Pydantic v2**: schemas for every LLM output (`src/schemas.py`).
+State (`src/state.py`):
 
-## Setup
+| Field | Type | Purpose |
+|---|---|---|
+| `role`, `location` | str | The request |
+| `extra` | dict | Seniority, work mode, currency (from the request or saved preferences) |
+| `questions`, `answers` | list, dict | Clarifying questions and the user's answers |
+| `clarify_rounds` | int | Caps clarification at 2 rounds |
+| `search_plan` | dict | Titles, location, country, days, pages |
+| `approve_plan` | bool | Pause for plan review before fetching |
+| `postings` | list[dict] | Cleaned, de-duplicated postings from both sources |
+| `retry_count` | int | Broaden retries so far |
+| `stats` | dict | Demand, salary and skill numbers computed in Python |
+| `brief` | dict | Final brief, validated by Pydantic |
+| `errors`, `run_notes` | list[str] | Appended by every node; shown in the brief |
+
+The generated graph is in [docs/graph.md](docs/graph.md).
+
+## Walkthrough
+
+![Request form](docs/screenshots/request-form.png)
+*Request form: role, location, seniority, work mode, currency, optional plan review.*
+
+![Run log](docs/screenshots/run-log.png)
+*Live run log streamed from the graph, including broaden retries.*
+
+![Skills](docs/screenshots/skills.png)
+*Top skills, counted once per posting with variants merged.*
+
+![Demand](docs/screenshots/demand.png)
+*Who is hiring and how recent the postings are.*
+
+![Findings](docs/screenshots/findings.png)
+*Every finding carries a confidence tag and the number of postings behind it.*
+
+![Recommendations](docs/screenshots/recommendations.png)
+*Suggested title, salary band and lead skills, with sample postings as evidence.*
+
+![Run notes](docs/screenshots/run-notes.png)
+*Run notes: sources, duplicates removed, retries, conversions and assumptions.*
+
+## Sample output
+
+**[Data Analyst, Bangalore](samples/clear-data-analyst-bangalore/brief.md)**: a clear request, no questions asked. 58 postings.
+
+> **Competitive.** 31 of 58 postings were posted in the last 7 days, indicating a fast-moving market; however, salary data is unavailable, so the assessment relies mainly on demand signals.
+>
+> The Bangalore Data Analyst market is active, with over half of the 58 recent postings appearing in the past week. Salary information is scarce, so compensation benchmarks are unavailable. Key skills include SQL, Python, communication, data analysis, and Power BI, which should be highlighted in job ads.
+>
+> - *Skills (High, 42 postings):* SQL appears in 42 postings (72% share), making it the most ubiquitous technical skill.
+> - *Compensation (Low, 2 postings):* Only 2 postings (3% of the sample) disclosed pay, so salary information is too thin to draw reliable conclusions.
+
+**[Engineer, Texas](samples/ambiguous-engineer-texas/brief.md)**: vague, so the agent asked for the discipline and the city (answered: software engineer, Austin). 90 postings.
+
+> **Competitive.** 60 of 90 postings were posted in the last week, showing rapid market activity, so the outlook is Competitive.
+>
+> Austin's software engineering market is highly active, with 60 of 90 postings appearing in the past week and median pay around $169k. Strong demand exists for communication, Python, and Java skills, so advertise those prominently and offer $135.8k-$200k annually.
+>
+> - *Compensation (High, 31 postings):* The median annual salary is $169,000, with the middle 50% ranging from $135,800 to $200,000, based on pay data disclosed in 34% of postings.
+> - *Skills (High, 41 postings):* Python is required in 46% of postings (41 jobs), making it a core technical skill for candidates.
+
+Each folder has `brief.json`, `brief.md` and `questions.json`.
+
+## Quick start
 
 ```bash
 git clone https://github.com/Anuragtiwari05/TalentScout.git
 cd TalentScout
 python -m venv venv
-venv\Scripts\activate          # Windows
-# source venv/bin/activate     # macOS / Linux
+source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
-cp .env.example .env
+cp .env.example .env              # then fill it in
 ```
 
-Fill in `.env`:
+`.env`:
 
-| Key | Where to get it |
-|---|---|
-| `GROQ_API_KEY` | https://console.groq.com/keys |
-| `ADZUNA_APP_ID`, `ADZUNA_APP_KEY` | Register an app at https://developer.adzuna.com |
-| `GROQ_MODEL`, `GROQ_FAST_MODEL` | Optional; the defaults above are used if left empty |
-| `DATABASE_URL` | Optional Neon Postgres URL from https://neon.tech. Not used by the code yet. |
+| Variable | Needed | What for |
+|---|---|---|
+| `GROQ_API_KEY` | yes | LLM calls |
+| `RAPIDAPI_KEY` | yes | JSearch on RapidAPI |
+| `JOBSPIPE_API_KEY` | recommended | Fallback job source |
+| `DATABASE_URL` | optional | Postgres (Neon) for checkpoints and saved preferences; in memory without it |
+| `GOOGLE_API_KEY` | optional | Gemini 2.5 Flash as the last fallback model |
+| `GROQ_MODEL`, `GROQ_FAST_MODEL` | optional | Override the two Groq models |
 
-## Usage
+CLI:
 
 ```bash
-python main.py --role "data analyst" --location "Bangalore" \
-  [--seniority senior] [--remote] [--currency USD] [--out samples/my-run]
+python main.py --role "Data Analyst" --location "Bangalore"
+python main.py --role "Engineer" --location "Texas" --seniority mid --remote --currency USD \
+  --approve-plan --user anurag --out samples/my-run
 ```
 
 | Flag | Meaning |
 |---|---|
-| `--role` | Role to hire for (required) |
-| `--location` | City or region (required) |
-| `--seniority` | Optional, e.g. `junior`, `senior` |
-| `--remote` | Optional flag, marks the role as remote |
-| `--currency` | Report pay in `INR`, `USD` or `GBP` (default: currency of the searched country) |
-| `--out` | Output folder (default: `samples/<role>-<location>`) |
+| `--role`, `--location` | Required |
+| `--seniority` | junior, mid, senior, lead |
+| `--remote` | Prefer remote roles |
+| `--currency` | INR, USD, GBP (defaults to a saved preference, then the country's currency) |
+| `--approve-plan` | Review the search plan before fetching (Enter accepts, or type new titles) |
+| `--user` | Whose saved preferences to use (default `default`) |
+| `--out` | Output folder (default `samples/<role>-<location>`) |
 
-If the request is vague, the run pauses and asks you up to 3 questions. Press Enter to skip a question; your answer is then recorded as "no preference". For example (the questions come from the LLM, so yours will differ):
+Web UI:
 
-```
-$ python main.py --role "engineer" --location "Texas"
--> intake
--> check_clarity
-
-A few questions first (press Enter to skip):
-1. What type of engineer are you hiring (e.g. software, civil, mechanical)?
-   > backend software engineer
-2. Which city in Texas should the search focus on?
-   >
-
--> ask_user
--> check_clarity
--> plan_search
--> fetch_postings
--> analyse
--> write_brief
-
-<summary>
-
-Outlook: Competitive - <reason>
-
-Saved to samples\engineer-texas
+```bash
+uvicorn app:app --reload        # http://127.0.0.1:8000
 ```
 
-Each run writes three files to the output folder:
-- `brief.md`: the readable brief.
-- `brief.json`: the same brief in `MarketBrief` form.
-- `questions.json`: the questions asked and your answers.
+Deploying: see [DEPLOY.md](DEPLOY.md).
+
+## Design decisions
+
+- **Numbers in Python, words from the LLM.** The model never computes a statistic, so it can't invent one. Confidence tags are recomputed from posting counts after the LLM answers.
+- **One node, one job.** Each node can fail on its own and record an error, and the run still ends with a brief, built in code if the LLM is down.
+- **Two pauses, both optional to answer.** Blank answers become "no preference" and are logged as assumptions; clarification stops after 2 rounds.
+- **Postgres checkpointer.** A paused run is stored in Neon, so on serverless any instance can resume it.
+- **Two sources, one shape.** JSearch and JobsPipe postings are mapped to the same dict and de-duplicated on normalised title, company and city.
+- **Fallback chain for models.** Big Groq model, then the fast one, then Gemini, so a rate limit or malformed answer doesn't end the run.
+
+## Edge cases
+
+| Case | Behaviour |
+|---|---|
+| Vague role or location | Up to 3 questions, at most 2 rounds, then proceeds with stated assumptions |
+| Fewer than 30 postings | Broadens twice: 60 days and 2 pages, then a wider location; JobsPipe added on each retry |
+| Zero postings | Brief built in code saying so, outlook "Hard to fill" |
+| Pay missing | Parsed from description text; under 3 salaries, no band and the reason is stated |
+| Mixed currencies | Converted at fixed rates; each conversion listed in run notes |
+| Implausible pay | Values under 50,000 or over 2 crore INR a year are ignored |
+| LLM fails or returns bad output | Falls back to the next model, then to keyword skills and a code-built brief |
+| Duplicate postings across sources | Removed; the count is in run notes |
+| Database unreachable | Warning logged, falls back to in-memory checkpoints and store |
 
 ## Project structure
 
 ```
-main.py            CLI: parses flags, streams the graph, asks questions on interrupt, saves output
-src/config.py      Loads .env; get_required() fails with a clear message if a key is missing
-src/state.py       AgentState TypedDict shared by all nodes
-src/schemas.py     Pydantic models for LLM output: ClarityCheck, SearchPlan, SkillBatch, MarketBrief
-src/tools.py       search_jobs @tool for Adzuna (retries, file cache, cleaned postings) and dedupe()
-src/llm.py         Groq client factory, structured() with retries, invoke_with_retry() for rate limits
-src/utils.py       Pure-Python stats: salary, demand, skill counts, confidence, outlook hint, safe_node
-src/nodes.py       One function per graph node
-src/graph.py       Builds and compiles the StateGraph with its two routing functions
-src/report.py      Turns a brief into Markdown and writes brief.json, brief.md, questions.json
-docs/graph.md      Mermaid diagram of the graph
-samples/           Saved example runs
+.
+├── app.py              FastAPI app: NDJSON stream, run and resume endpoints
+├── main.py             CLI
+├── src/
+│   ├── graph.py        Graph wiring, Postgres checkpointer and store
+│   ├── nodes.py        One function per node
+│   ├── tools.py        search_jobs tool: JSearch + JobsPipe, cache, dedupe
+│   ├── utils.py        Salary parsing, stats, skill aliases, outlook rules
+│   ├── llm.py          Groq models, fallback chain, structured output
+│   ├── schemas.py      Pydantic models for LLM output and the brief
+│   ├── state.py        AgentState
+│   ├── report.py       Markdown and file output
+│   └── config.py       Environment variables
+├── web/index.html      Single-page UI
+├── samples/            Two sample runs
+├── docs/               Graph diagram and screenshots
+├── WRITEUP.md          Design write-up
+├── DEPLOY.md           Vercel and Neon deployment
+└── vercel.json
 ```
 
-## State
+## Limitations and what's next
 
-`AgentState` (`src/state.py`) is a `TypedDict` with `total=False`. `errors` and `run_notes` use `operator.add`, so each node can add to them without overwriting what is already there.
+India postings rarely state pay, and what we find is often parsed from text. FX rates are fixed. Relevance is a
+keyword filter on titles. Free API quotas cap how much one run can fetch. Next: live FX rates, salary benchmarks to
+fill the pay gap, an eval set for skill extraction, and weekly trend tracking. More in [WRITEUP.md](WRITEUP.md).
 
-| Field | Holds |
-|---|---|
-| `role` | Role being hired for, as typed by the user |
-| `location` | City or region, as typed by the user |
-| `extra` | Optional details from the CLI: `seniority`, `remote`, `currency` |
-| `needs_clarification` | Set by `check_clarity`; decides whether to go to `ask_user` |
-| `questions` | Questions waiting for the user (up to 3) |
-| `answers` | All answers so far, keyed by question |
-| `clarify_rounds` | Number of question rounds asked; capped at 2 |
-| `search_plan` | Title variants, location, Adzuna country code, `max_days_old`, `target_count`, `pages` |
-| `postings` | Cleaned, de-duplicated, relevance-filtered postings |
-| `retry_count` | Number of times `broaden` has loosened the search |
-| `errors` | Error messages from any node (appended) |
-| `stats` | Demand, salary and top-skill numbers computed in Python |
-| `brief` | Final `MarketBrief` as a dict |
-| `run_notes` | Log of what happened (questions, retries, conversions); becomes the brief's assumptions |
+---
 
-## How it handles edge cases
-
-- **Large volume.**
-  - Each title fetches at most 2 pages of 50 postings.
-  - Results are de-duplicated by id and by title + company + location.
-  - At most 300 postings are analysed, with skills sent to the fast model in batches of 20.
-- **Few postings.**
-  - Under 30 postings, `broaden` retries up to twice: first it looks back 60 days, fetches 2 pages and adds a title without seniority words; then it drops the city from the location.
-  - After that the graph analyses what it has. Insight confidence is set in code from the posting count, and under 30 postings the brief says the data is thin.
-  - With zero postings, the brief is built in code without calling the LLM.
-- **Vague answers.**
-  - Questions stop after 2 rounds.
-  - "no preference", "idk" and "any" count as answered: the LLM picks a default and it is recorded as an assumption.
-  - An empty answer is stored as "no preference".
-- **Salary data.**
-  - Adzuna's predicted salaries are ignored. Each posting's pay is the midpoint of its min and max, and values under 200 are treated as hourly (x2080).
-  - The median and range are only reported if at least 3 postings disclose pay; otherwise the salary band is left empty.
-  - If pay is converted to another currency, the rate used is written to the run notes.
-- **API errors.**
-  - Adzuna:
-    - Timeouts, 429s and 5xx errors are retried after 1s, 2s and 4s; 400 and 401 errors are not retried.
-    - Each results page is cached in `.cache/`.
-    - The tool never raises; it returns an `error` field.
-  - Groq: rate limits wait 5s and retry, and bad structured output is retried.
-  - `plan_search`, `fetch_postings` and `analyse` are wrapped in `safe_node`, so a crash becomes an entry in `errors`. If the LLM can't write the brief, a fallback brief is built from the stats, so every run ends with a brief.
-
-## Known limitations
-
-- Adzuna returns truncated descriptions, and only the first 600 characters are kept, so skill counts are approximate and miss skills listed further down a posting.
-- Postings where Adzuna predicted the salary are excluded, so pay statistics often rest on a small share of postings.
-- Currency conversion uses fixed rates (1 USD = 83 INR, 1 GBP = 105 INR), not live ones.
-- `MemorySaver` keeps checkpoints in memory, so a paused run can only be resumed in the same process. Closing the terminal mid-question loses the run.
-- Groq free-tier rate limits slow down large runs: 300 postings means 15 skill-extraction calls, and each 429 adds a 5-second wait.
-- The relevance filter is keyword-based. It drops postings whose title shares no word with a planned title, so it can keep loosely related titles that share a generic word like "analyst" and drop relevant ones with unusual titles.
-- Currency defaults only cover the three Adzuna countries the planner is told to use (`in`, `us`, `gb`).
-
-## Samples
-
-Example runs are saved in [samples/](samples/), one folder per run (`samples/<role>-<location>/`), each with `brief.md`, `brief.json` and `questions.json`.
+Built for the Joveo AI Enablement assessment.

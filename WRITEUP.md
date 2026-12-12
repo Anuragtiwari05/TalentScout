@@ -2,33 +2,48 @@
 
 ## Architecture
 
-The agent is a LangGraph `StateGraph` with eight nodes: `intake`, `check_clarity`, `ask_user`, `plan_search`, `fetch_postings`, `broaden`, `analyse` and `write_brief`. Two routing functions decide whether to ask the user questions and whether there are enough postings yet (see `docs/graph.md`). All nodes share one `AgentState` TypedDict. `errors` and `run_notes` are append-only lists (`operator.add`), so any node can log to them without overwriting another node's entries.
+The agent is a LangGraph `StateGraph` over one `AgentState` dict: the request, clarifying Q&A, the search plan,
+raw postings, computed stats, the brief, plus `errors` and `run_notes`, which append across nodes.
 
-Each node does one job, either with the LLM or without it. That keeps each LLM call small, with one Pydantic schema, and makes the loops (questions, search retries) simple edges rather than logic hidden inside a node. `safe_node` turns a node crash into an error entry instead of killing the run.
+The nodes are `intake → check_clarity → (ask_user) → plan_search → approve_plan → fetch_postings → (broaden) → analyse → write_brief`.
+Each node does one job, so failures stay local: a crash becomes an entry in `errors` and the run carries on with a fallback.
 
-All statistics are computed in Python (`src/utils.py`), not by the LLM: posting counts, how recent postings are, salary median and quartiles, top employers and skill counts. The LLM only writes the text around those numbers and is told to use nothing else. Insight confidence is then reset in code from posting counts. So every figure in the brief comes from a specific set of postings.
+The LLM handles judgement: is the request clear, which titles to search, which skills a posting asks for, and the prose.
+Every number (counts, recency, pay percentiles, skill shares) is computed in Python from the postings, so each figure
+traces back to them. Confidence tags are recomputed from each insight's posting count, so the model can't inflate them.
 
-Two Groq models are used. The 70B model handles judgement: clarity, search titles, the brief. The 8B model extracts skills from up to 300 postings in batches of 20. That is the most frequent and simplest call, so the faster model keeps runs quick and uses less of the rate limit.
+Models: a big and a fast Groq model (`gpt-oss-120b` and `gpt-oss-20b` in the samples). Errors or malformed output
+fall through to the other Groq model, then Gemini 2.5 Flash if a Google key is set. The brief records which model wrote it.
+
+Jobs come from JSearch (Google for Jobs) with JobsPipe as a fallback. They replaced Adzuna, whose free tier only
+allows 25 test calls.
 
 ## Human-in-the-loop
 
-`ask_user` calls `interrupt({"questions": [...]})`. The checkpointer saves the state, and `main.py` turns the `__interrupt__` update into terminal prompts. The answers go back through `graph.stream(Command(resume={question: answer}), config)` with the same `thread_id`. The checkpointer finds that thread's saved state and re-runs `ask_user`, and this time `interrupt()` returns the answers. Nothing in `ask_user` runs before the interrupt, so re-running it is safe.
+There are two pauses, both built on `interrupt()` and resumed with `Command(resume=...)`:
 
-There are at most two rounds of questions. After that, `check_clarity` moves on and records that it proceeded with assumptions. Answers like "no preference", "idk" or "any", and empty input, count as answered. The LLM picks a sensible default, its reason goes into `run_notes`, and it ends up in the brief's assumptions.
+- **Clarify:** if the role or location is vague ("Engineer", "Texas"), the agent asks up to three questions. It asks
+  at most two rounds, then proceeds. Answers like "no preference" are recorded as assumptions instead of asking again.
+- **Plan approval (optional):** the user sees the titles, location and date range, can add or remove titles, and approves.
+
+State is checkpointed in Postgres on Neon, so a different serverless instance can resume a paused run, which matters
+on Vercel. A Postgres store also keeps per-user preferences (currency, seniority).
 
 ## Failure modes
 
-- Adzuna descriptions are truncated, and only the first 600 characters are kept, so skill counts miss anything listed further down.
-- The relevance filter matches words in job titles. It keeps a "Business Analyst" in a "Data Analyst" search and drops relevant postings with unusual titles.
-- Hourly pay is detected by a rule (values under 200 are treated as hourly), which misreads unusual pay formats.
-- Even with the numbers fixed, the LLM can still phrase insights loosely or draw a conclusion stronger than the data supports.
-- Niche roles often return fewer than 30 postings even after broadening. The brief then flags thin data, but its conclusions are weak.
+- **JSearch** returns 10 postings a page on small free quotas. Below 20 postings, or on any retry, JobsPipe is added
+  and cross-source duplicates removed. Thin searches still give thin briefs, labelled as such.
+- **Pay in India is mostly missing**: 2 of 58 Bangalore postings gave pay, so no band is suggested. Much of the pay
+  found is parsed from description text by regex, which can misread figures; implausible values are dropped.
+- **Skills:** the LLM reads the requirements part of each description and keyword matching reads all of it, and the
+  two are merged. When the LLM returns nothing, keywords alone count (2 of 58 postings in the Bangalore sample).
+- **Relevance** is a keyword filter on titles. It can drop a valid posting or keep a loosely related one.
+- **FX rates are fixed**, so converted pay is approximate.
+- **The LLM's phrasing** can overstate a trend even when the numbers are right; the figures are checked, the adjectives are not.
 
 ## What's next
 
-- A small web UI in place of the terminal prompts.
-- `PostgresSaver` on Neon (`DATABASE_URL` is already in `.env`), so a paused run survives a restart.
-- LangGraph Store to remember user preferences such as currency between runs.
-- Running skill-extraction batches in parallel with `Send`.
-- A second pause where the user approves the search plan before any postings are fetched.
-- A fallback LLM provider for when Groq rate limits or fails.
+- Live FX rates, and JobsPipe's salary benchmarks to fill the India pay gap.
+- An eval set for skill extraction and clarity checks.
+- Trend tracking: rerun a saved search weekly and show what changed.
+- A semantic relevance filter instead of word overlap.

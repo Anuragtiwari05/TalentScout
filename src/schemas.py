@@ -10,15 +10,16 @@ class ClarityCheck(BaseModel):
 
 
 class SearchPlan(BaseModel):
-    titles: list[str] = Field(min_length=2, max_length=4, description="2-4 common job title variants to search")
+    # min 1 so a one-title answer isn't thrown away; plan_search pads it to 2-4 in code
+    titles: list[str] = Field(min_length=1, max_length=4, description="2-4 common job title variants to search")
     location: str = Field(description="City or region to search in")
-    country: str = Field(description='Adzuna country code, e.g. "in", "us", "gb"')
+    country: str = Field(description='Two-letter country code, e.g. "in", "us", "gb"')
     max_days_old: int = Field(description="Only include postings newer than this many days")
     target_count: int = Field(description="Roughly how many postings we want to analyse")
 
 
 class PostingSkills(BaseModel):
-    id: str = Field(description="Posting id, copied exactly from the input")
+    id: str = Field(description='Posting id copied from the input, e.g. "3"')
     skills: list[str] = Field(description="Concrete skills or tools mentioned in the posting")
 
 

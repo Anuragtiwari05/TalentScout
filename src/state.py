@@ -10,7 +10,8 @@ class AgentState(TypedDict, total=False):
     questions: list[str]  # clarifying questions to show the user
     answers: dict[str, str]  # user's answers, keyed by question
     clarify_rounds: int  # how many times we've asked, to avoid looping forever
-    search_plan: dict  # query terms, country code, filters for Adzuna
+    search_plan: dict  # query terms, country code, filters for the job search
+    approve_plan: bool  # pause after planning so the user can approve or edit the plan
     postings: list[dict]  # raw job postings returned by the search tool
     retry_count: int  # fetch retries so far
     errors: Annotated[list[str], operator.add]  # errors collected across nodes

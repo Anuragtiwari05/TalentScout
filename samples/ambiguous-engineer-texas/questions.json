@@ -1,0 +1,10 @@
+{
+  "questions": [
+    "What specific engineering discipline are you interested in (e.g., software, mechanical, civil, etc.)?",
+    "Which city or metropolitan area in Texas are you targeting for this role?"
+  ],
+  "answers": {
+    "What specific engineering discipline are you interested in (e.g., software, mechanical, civil, etc.)?": "software engineer",
+    "Which city or metropolitan area in Texas are you targeting for this role?": "Austin"
+  }
+}

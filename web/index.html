@@ -1,0 +1,871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talent Market Scout</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #F6F3EC; --ink: #1B1B1B; --muted: #5C5A55; --rule: #D9D4C7; --accent: #1F4D3A;
+  --fav: #2F6B3F; --comp: #9A6A12; --hard: #A23B2A; --warn: #A23B2A; --field: #8A857A;
+  --serif: "Newsreader", Georgia, serif;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); }
+body { margin: 0; font: 400 15px/1.55 var(--sans); }
+.wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Masthead */
+.masthead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 32px; flex-wrap: wrap;
+  padding: 30px 0 16px; border-bottom: 1px solid var(--ink); }
+.masthead h1 { margin: 0; font: 500 30px/1.1 var(--serif); letter-spacing: -0.01em; }
+.masthead p { margin: 6px 0 0; color: var(--muted); }
+.masthead time { font: 400 13px var(--mono); color: var(--muted); }
+
+/* Layout */
+.layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 56px; padding: 36px 0 96px; }
+.request { position: sticky; top: 24px; align-self: start; }
+.label { margin: 0 0 14px; font: 500 11px/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+
+/* Form */
+.field { margin-bottom: 16px; }
+.field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+input, select { width: 100%; padding: 9px 10px; font: inherit; color: var(--ink); background: #FBF9F4;
+  border: 1px solid var(--field); border-radius: 2px; }
+input[aria-invalid="true"] { border-color: var(--warn); }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.field-error { margin: 5px 0 0; font-size: 13px; color: var(--warn); }
+.check { display: flex; align-items: center; gap: 9px; margin: 2px 0 18px; font-size: 13px; cursor: pointer; }
+.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
+button { font: 500 14px var(--sans); border-radius: 2px; cursor: pointer; padding: 10px 16px;
+  transition: background-color .15s, color .15s; }
+.primary { width: 100%; color: var(--paper); background: var(--ink); border: 1px solid var(--ink); }
+.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
+.primary:disabled { opacity: .6; cursor: progress; }
+.secondary { color: var(--ink); background: transparent; border: 1px solid var(--ink); }
+.secondary:hover { background: var(--ink); color: var(--paper); }
+
+/* Run log */
+.runlog { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--rule); }
+.runlog ol { list-style: none; margin: 0; padding: 0; font: 13px/1.45 var(--mono); }
+.runlog li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px dotted var(--rule); }
+.runlog .mark { color: var(--accent); }
+.runlog .stop { color: var(--warn); }
+.runlog .desc { display: block; font: 12.5px/1.4 var(--sans); color: var(--muted); }
+.runlog .idle { color: var(--muted); font-family: var(--sans); font-size: 13px; }
+.dot { display: inline-block; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite; }
+.dot.hollow { background: transparent; border: 1.5px solid var(--comp); animation: none; }
+@keyframes pulse { 50% { opacity: .2; } }
+
+/* Memo */
+.memo section { padding: 28px 0; border-top: 1px solid var(--rule); }
+.memo section:first-of-type { border-top: 0; padding-top: 0; }
+.fade { animation: fade .18s ease-out; }
+@keyframes fade { from { opacity: 0; } }
+.notice { margin: 0 0 22px; padding: 8px 0; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule); }
+.memo-title { margin: 0 0 8px; font: 500 40px/1.1 var(--serif); letter-spacing: -0.015em; }
+.meta { margin: 0; font: 13px var(--mono); color: var(--muted); }
+.outlook { display: flex; align-items: center; gap: 14px 22px; flex-wrap: wrap; margin-bottom: 20px; }
+.stamp { display: inline-block; padding: 7px 12px 6px; border: 1.5px solid currentColor; border-radius: 2px;
+  font: 600 19px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; transform: rotate(-1.5deg); }
+.stamp.fav { color: var(--fav); } .stamp.comp { color: var(--comp); } .stamp.hard { color: var(--hard); }
+.outlook p { flex: 1 1 260px; margin: 0; color: var(--muted); }
+.summary { max-width: 64ch; margin: 0 0 26px; font: 400 20px/1.5 var(--serif); }
+.figures { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--ink); }
+.fig { padding: 14px 16px 4px 0; }
+.fig + .fig { padding-left: 16px; border-left: 1px solid var(--rule); }
+.fig-value { display: block; font: 500 22px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.fig-label { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+h3 { margin: 0 0 14px; font: 500 22px/1.25 var(--serif); }
+.note { margin: 12px 0 0; font-size: 13px; color: var(--muted); max-width: 70ch; }
+
+/* Compensation strip */
+.strip { position: relative; margin: 34px 0 30px; }
+.strip svg { display: block; width: 100%; height: 40px; overflow: visible; }
+.strip span { position: absolute; font: 12px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.strip .med { top: -24px; transform: translateX(-50%); color: var(--accent); font-weight: 500; }
+.strip .lo { top: 46px; transform: translateX(-100%); padding-right: 4px; color: var(--muted); }
+.strip .hi { top: 46px; padding-left: 4px; color: var(--muted); }
+
+/* Skills */
+.bars { list-style: none; margin: 0; padding: 0; }
+.bars li { display: grid; grid-template-columns: 170px 1fr 104px; gap: 14px; align-items: center; padding: 5px 0; font-size: 14px; }
+.track { height: 6px; border-bottom: 1px solid var(--rule); }
+.fill { height: 6px; background: var(--accent); }
+.bar-num { font: 13px var(--mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+
+/* Demand */
+.cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; }
+.ranked { margin: 0; padding: 0; list-style: none; counter-reset: rank; }
+.ranked li { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--rule); counter-increment: rank; }
+.ranked li::before { content: counter(rank, decimal-leading-zero); font: 12px/1.9 var(--mono); color: var(--muted); }
+.ranked .name { flex: 1; }
+dl.facts { margin: 0; }
+dl.facts div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--rule); }
+dl.facts dt { color: var(--muted); }
+dl.facts dd { margin: 0; text-align: right; }
+
+/* Insights */
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { padding: 0 14px 8px 0; text-align: left; font: 500 11px var(--sans); letter-spacing: .12em; text-transform: uppercase;
+  color: var(--muted); border-bottom: 1px solid var(--ink); }
+td { padding: 11px 14px 11px 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
+td.n, th.n { text-align: right; padding-right: 0; }
+.conf { white-space: nowrap; font-size: 13px; }
+.conf::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
+  vertical-align: 1px; background: var(--muted); }
+.conf.high::before { background: var(--accent); } .conf.medium::before { background: var(--comp); }
+
+/* Recommendations, evidence, notes */
+dl.rec { display: grid; grid-template-columns: 170px 1fr; gap: 10px 20px; margin: 0; }
+dl.rec dt { color: var(--muted); }
+dl.rec dd { margin: 0; }
+details summary { cursor: pointer; font-weight: 500; }
+.postings { margin: 14px 0 0; padding-left: 22px; font-size: 14px; }
+.postings li { padding: 5px 0; }
+.postings .sep { color: var(--muted); }
+.notes ul { margin: 6px 0 14px; padding-left: 18px; }
+.warn { color: var(--warn); font-size: 13.5px; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; padding-top: 28px; border-top: 1px solid var(--ink); }
+
+/* Pause, loading, empty, error */
+.pause { padding: 0 0 28px; }
+.pause h2 { margin: 0 0 18px; font: 500 28px/1.2 var(--serif); }
+.pause form { max-width: 520px; }
+.pause .primary { width: auto; }
+.qa { margin: 0 0 22px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.qa dt { color: var(--muted); font-size: 13px; }
+.qa dd { margin: 2px 0 12px; }
+.hint { margin: -4px 0 16px; font-size: 13px; color: var(--muted); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; font-size: 14px;
+  background: #FBF9F4; border: 1px solid var(--field); border-radius: 2px; }
+.chip button { padding: 0 6px; font: 15px/1 var(--mono); color: var(--muted); background: none; border: 0; }
+.chip button:hover { color: var(--warn); }
+.chip-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+.plan-place { margin: 0; padding: 9px 0; font: 14px var(--mono); }
+.drafting { margin: 6px 0 0; font: italic 400 22px var(--serif); color: var(--muted); }
+.skel { height: 10px; margin: 12px 0; background: #E7E2D6; border-radius: 2px; }
+.skel.title { height: 28px; width: 55%; margin-bottom: 18px; }
+.empty-copy { max-width: 56ch; margin: 22px 0 28px; color: var(--muted); }
+.error-state p { max-width: 64ch; }
+
+/* Run log toggle and salary legend only appear on small screens */
+.log-toggle, .strip-legend { display: none; }
+
+@media (max-width: 860px) {
+  .wrap { padding: 0 clamp(16px, 4vw, 28px); }
+  .masthead { padding: clamp(18px, 5vw, 30px) 0 14px; }
+  .masthead h1 { font-size: clamp(24px, 6vw, 30px); }
+  .layout { grid-template-columns: 1fr; gap: clamp(28px, 6vw, 44px); padding: clamp(20px, 5vw, 36px) 0 64px; }
+  .request { position: static; }
+  .memo { min-width: 0; overflow-wrap: anywhere; }
+  .memo-title { font-size: clamp(26px, 7vw, 34px); }
+  .summary { font-size: clamp(17px, 4.6vw, 20px); }
+  h3 { font-size: clamp(19px, 5vw, 22px); }
+  .pause h2 { font-size: clamp(22px, 6vw, 28px); }
+  .memo section { padding: clamp(20px, 5vw, 28px) 0; }
+
+  /* Bigger touch targets; 16px inputs stop iOS from zooming in */
+  input, select { min-height: 44px; font-size: 16px; }
+  button { min-height: 44px; }
+  .pause .primary { width: 100%; }
+  .check { min-height: 44px; font-size: 14px; }
+  .check input { width: 20px; height: 20px; }
+  .chip { padding: 0 0 0 12px; }
+  .chip button { min-width: 44px; min-height: 44px; font-size: 18px; }
+  .chip-add { grid-template-columns: minmax(0, 1fr) auto; }
+  .pause form, .request form { min-width: 0; }
+  .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pause .row .field label { overflow-wrap: anywhere; }
+
+  /* Run log becomes a one-line toggle above the memo (moved there by script) */
+  .runlog { margin: 0 0 24px; padding: 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .runlog .log-heading { display: none; }
+  .log-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; text-align: left;
+    color: var(--ink); background: none; border: 0; font: 500 13px var(--sans); }
+  .log-toggle .now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    color: var(--muted); font-weight: 400; }
+  .log-toggle .chev { font-family: var(--mono); transition: transform .15s; }
+  .log-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
+  .runlog.collapsed ol { display: none; }
+  .runlog ol { padding-bottom: 8px; }
+
+  .outlook { flex-direction: column; align-items: flex-start; }
+  .outlook p { flex: none; }
+  .figures { grid-template-columns: 1fr 1fr; }
+  .fig:nth-child(3) { padding-left: 0; border-left: 0; }
+  .fig:nth-child(n+3) { border-top: 1px solid var(--rule); }
+  .fig-value { font-size: clamp(17px, 4.8vw, 22px); }
+  .cols { grid-template-columns: 1fr; gap: 28px; }
+  .bars li { grid-template-columns: 110px 1fr 86px; gap: 10px; }
+  dl.rec { grid-template-columns: 1fr; gap: 2px; }
+  dl.rec dd { margin-bottom: 10px; }
+  details summary { padding: 10px 0; }
+  .postings li { padding: 4px 0; overflow-wrap: anywhere; }
+  .postings a { display: inline-block; padding: 6px 0; }
+}
+
+/* Findings table: one stacked block per row */
+@media (max-width: 600px) {
+  .table-wrap { overflow-x: visible; }
+  table, tbody, tr, td { display: block; width: 100%; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  tr { padding: 12px 0; border-bottom: 1px solid var(--rule); }
+  tbody tr:first-child { border-top: 1px solid var(--ink); }
+  td { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 3px 0; border: 0; text-align: left; }
+  td.n { text-align: left; }
+  td::before { content: attr(data-label); font: 500 11px/1.9 var(--sans); letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); }
+}
+
+@media (max-width: 480px) {
+  .bars li { grid-template-columns: minmax(0, 8.5em) minmax(32px, 1fr) auto; gap: 8px; font-size: 13.5px; }
+  .bar-num { white-space: nowrap; font-size: 12px; }
+  .actions { flex-direction: column; }
+  .actions button { width: 100%; }
+  .stamp { font-size: 17px; }
+}
+
+/* Too narrow for labels under the strip: list the figures as text instead */
+@media (max-width: 380px) {
+  .strip { margin-bottom: 14px; }
+  .strip .lo, .strip .hi { display: none; }
+  .strip-legend { display: block; margin: 0; font-size: 12px; color: var(--muted); }
+}
+
+@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media print {
+  html, body { background: #fff; }
+  .request, .actions, .pause, .runlog { display: none !important; }
+  .layout { display: block; padding: 20px 0; }
+  .memo section { break-inside: avoid; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="masthead">
+    <div>
+      <h1>Talent Market Scout</h1>
+      <p>Evidence-backed hiring briefs from live job postings</p>
+    </div>
+    <time id="today"></time>
+  </header>
+
+  <main class="layout">
+    <aside class="request" aria-label="Request">
+      <p class="label">Request</p>
+      <form id="request-form" novalidate>
+        <div class="field">
+          <label for="role">Role</label>
+          <input id="role" name="role" autocomplete="off" placeholder="e.g. Data analyst" aria-describedby="role-error">
+          <p class="field-error" id="role-error" hidden>Enter the role you are hiring for.</p>
+        </div>
+        <div class="field">
+          <label for="location">Location</label>
+          <input id="location" name="location" autocomplete="off" placeholder="e.g. Bangalore" aria-describedby="location-error">
+          <p class="field-error" id="location-error" hidden>Enter a city or region.</p>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="seniority">Seniority</label>
+            <select id="seniority" name="seniority">
+              <option value="">Any</option><option value="junior">Junior</option><option value="mid">Mid</option>
+              <option value="senior">Senior</option><option value="lead">Lead</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="remote">Work mode</label>
+            <select id="remote" name="remote">
+              <option value="">Any</option><option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option><option value="on-site">On-site</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="currency">Currency</label>
+          <select id="currency" name="currency">
+            <option value="">Auto (saved or local)</option><option>INR</option><option>USD</option><option>GBP</option>
+          </select>
+        </div>
+        <label class="check"><input type="checkbox" id="approve-plan"> Review search plan before fetching</label>
+        <button class="primary" type="submit" id="submit">Scout the market</button>
+      </form>
+
+      <div class="runlog" id="runlog">
+        <p class="label log-heading" id="log-label">Run log</p>
+        <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="log">
+          <span>Run log <span id="log-count" class="num">(0 steps)</span></span>
+          <span class="now" id="log-now"></span>
+          <span class="chev" aria-hidden="true">▸</span>
+        </button>
+        <ol id="log" aria-live="polite" aria-labelledby="log-label">
+          <li><span></span><span class="idle">No run yet.</span></li>
+        </ol>
+      </div>
+    </aside>
+
+    <div class="memo" id="memo" aria-label="Memo">
+      <div id="pause" aria-live="polite"></div>
+      <div id="content"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = (sel) => document.querySelector(sel);
+const form = $("#request-form"), logList = $("#log"), pauseBox = $("#pause"), content = $("#content");
+const runLog = $("#runlog"), logToggle = $("#log-toggle");
+const mobile = matchMedia("(max-width: 860px)");
+const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+
+const STEP_LABELS = {
+  intake: "Reading the request",
+  check_clarity: "Checking the request is specific",
+  ask_user: "Recording your answers",
+  plan_search: "Planning the search",
+  approve_plan: "Search plan confirmed",
+  fetch_postings: "Fetching postings",
+  analyse: "Analysing postings",
+  write_brief: "Drafting the brief",
+};
+// Best guess at the node that runs next, shown as the in-progress row
+const NEXT_STEP = {
+  intake: "check_clarity", check_clarity: "plan_search", ask_user: "check_clarity", plan_search: "approve_plan",
+  approve_plan: "fetch_postings", fetch_postings: "analyse", broaden: "fetch_postings", analyse: "write_brief",
+};
+const OUTLOOK_CLASS = { "Favourable": "fav", "Competitive": "comp", "Hard to fill": "hard" };
+
+let threadId = null, lastRequest = null, answered = [], broadenCount = 0, result = null;
+
+// Random id kept in this browser, so saved preferences (currency, seniority) follow the user between runs
+const userId = localStorage.getItem("tms-user-id") || (crypto.randomUUID?.() || String(Math.random()).slice(2));
+localStorage.setItem("tms-user-id", userId);
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : null);
+const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) + "%" : "—");
+const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+function money(value, currency) {
+  if (value == null) return "—";
+  const locale = currency === "INR" ? "en-IN" : "en-GB";
+  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
+}
+
+function scrollToEl(el) {
+  el?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
+}
+
+/* ---------- Run log ---------- */
+
+// On small screens the log sits above the memo as a collapsed toggle; on desktop it stays under the form
+function placeRunLog() {
+  if (mobile.matches) {
+    $("#memo").insertBefore(runLog, content);
+    setLogExpanded(false);
+  } else {
+    $(".request").appendChild(runLog);
+    setLogExpanded(true);
+  }
+}
+
+function setLogExpanded(open) {
+  runLog.classList.toggle("collapsed", !open);
+  logToggle.setAttribute("aria-expanded", String(open));
+}
+
+function updateLogToggle() {
+  const done = logList.querySelectorAll("li:not(.current) .mark").length;
+  $("#log-count").textContent = `(${done} step${done === 1 ? "" : "s"})`;
+  $("#log-now").textContent = logList.querySelector(".current .desc")?.textContent || "";
+}
+
+logToggle.addEventListener("click", () => setLogExpanded(logToggle.getAttribute("aria-expanded") !== "true"));
+mobile.addEventListener("change", placeRunLog);
+
+function stepLabel(node) {
+  if (node === "broaden") return `Widening search (retry ${broadenCount} of 2)`;
+  return STEP_LABELS[node] || node;
+}
+
+function logRow(mark, node, desc) {
+  const li = document.createElement("li");
+  li.innerHTML = `<span>${mark}</span><span>${esc(node)}<span class="desc">${esc(desc)}</span></span>`;
+  logList.appendChild(li);
+  updateLogToggle();
+  return li;
+}
+
+function setCurrent(node, desc, waiting = false) {
+  logList.querySelector(".current")?.remove();
+  if (node) {
+    const dot = `<span class="dot${waiting ? " hollow" : ""}" aria-hidden="true"></span>`;
+    logRow(dot, node, desc || stepLabel(node)).classList.add("current");
+  }
+  updateLogToggle();
+}
+
+function logReset() {
+  logList.innerHTML = "";
+  broadenCount = 0;
+  setCurrent("intake");
+}
+
+function logStep(node) {
+  if (node === "broaden") broadenCount += 1;
+  setCurrent(null);
+  logRow('<span class="mark" aria-label="done">✓</span>', node, stepLabel(node));
+  setCurrent(NEXT_STEP[node]);
+}
+
+function logStopped() {
+  setCurrent(null);
+  logRow('<span class="stop" aria-label="stopped">✕</span>', "stopped", "The run did not finish");
+}
+
+/* ---------- Streaming ---------- */
+
+async function streamEvents(url, body, onEvent) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok || !res.body) throw new Error(`The server returned ${res.status}.`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    let i;
+    while ((i = buffer.indexOf("\n")) >= 0) {
+      const line = buffer.slice(0, i).trim();
+      buffer = buffer.slice(i + 1);
+      if (line) onEvent(JSON.parse(line));
+    }
+  }
+  if (buffer.trim()) onEvent(JSON.parse(buffer));
+}
+
+async function run(url, body) {
+  setBusy(true);
+  let finished = false;
+  try {
+    await streamEvents(url, body, (ev) => {
+      if (["done", "error", "interrupt"].includes(ev.type)) finished = true;
+      handleEvent(ev);
+    });
+    if (!finished) showError("The connection closed before the run finished.");
+  } catch (err) {
+    showError(err.message || "Could not reach the server.");
+  } finally {
+    setBusy(false);
+  }
+}
+
+function handleEvent(ev) {
+  if (ev.type === "step") logStep(ev.node);
+  else if (ev.type === "interrupt" && ev.kind === "plan") {
+    threadId = ev.thread_id;
+    setCurrent("approve_plan", "Waiting for you to approve the plan", true);
+    showPlan(ev.plan || {});
+  } else if (ev.type === "interrupt") {
+    threadId = ev.thread_id;
+    setCurrent("ask_user", "Waiting for your answers", true);
+    showPause(ev.questions || []);
+  } else if (ev.type === "done") {
+    setCurrent(null);
+    result = ev;
+    renderBrief(ev);
+  } else if (ev.type === "error") showError(ev.message);
+}
+
+function setBusy(busy) {
+  const btn = $("#submit");
+  btn.disabled = busy;
+  btn.textContent = busy ? "Scouting…" : "Scout the market";
+}
+
+/* ---------- Request form ---------- */
+
+function fieldValid(id) {
+  const input = $("#" + id), ok = input.value.trim() !== "";
+  input.setAttribute("aria-invalid", String(!ok));
+  $("#" + id + "-error").hidden = ok;
+  return ok;
+}
+
+form.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const okRole = fieldValid("role"), okLocation = fieldValid("location");
+  if (!okRole || !okLocation) {
+    $(okRole ? "#location" : "#role").focus();
+    return;
+  }
+  lastRequest = {
+    role: $("#role").value.trim(),
+    location: $("#location").value.trim(),
+    seniority: $("#seniority").value || null,
+    remote: $("#remote").value || null,
+    currency: $("#currency").value || null,
+    approve_plan: $("#approve-plan").checked,
+    user_id: userId,
+  };
+  answered = [];
+  threadId = null;
+  logReset();
+  showLoading();
+  if (mobile.matches) scrollToEl(runLog);
+  run("/api/run", lastRequest);
+});
+["role", "location"].forEach((id) => $("#" + id).addEventListener("input", () => {
+  if ($("#" + id).getAttribute("aria-invalid") === "true") fieldValid(id);
+}));
+
+/* ---------- Memo states ---------- */
+
+function showEmpty() {
+  pauseBox.innerHTML = "";
+  content.innerHTML = `
+    <section aria-label="No brief yet">
+      <div class="skel title"></div>
+      <div class="skel" style="width:38%"></div>
+      <p class="empty-copy">Enter a role and location. The brief will cover the hiring outlook, the pay range,
+        the skills employers ask for, who is hiring, and the job postings behind every figure.</p>
+      <div class="skel" style="width:92%"></div><div class="skel" style="width:86%"></div>
+      <div class="skel" style="width:64%"></div>
+    </section>`;
+}
+
+function showLoading() {
+  pauseBox.innerHTML = "";
+  content.innerHTML = `<section class="fade"><p class="drafting">Drafting brief…</p></section>`;
+}
+
+function showError(message) {
+  logStopped();
+  pauseBox.innerHTML = "";
+  content.innerHTML = `
+    <section class="error-state fade">
+      <p class="label">Run stopped</p>
+      <p>${esc(message)}</p>
+      <button class="secondary" type="button" id="retry">Try again</button>
+    </section>`;
+  $("#retry").addEventListener("click", () => (lastRequest ? form.requestSubmit() : $("#role").focus()));
+}
+
+function showPause(questions) {
+  content.innerHTML = "";
+  const previous = answered.length
+    ? `<dl class="qa">${answered.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>`
+    : "";
+  pauseBox.innerHTML = `
+    <section class="pause fade" aria-labelledby="pause-title">
+      <p class="label">Clarification</p>
+      <h2 id="pause-title">The scout needs a detail before it searches</h2>
+      ${previous}
+      <form id="pause-form">
+        ${questions.map((q, i) => `
+          <div class="field">
+            <label for="q${i}">${esc(q)}</label>
+            <input id="q${i}" data-question="${esc(q)}" autocomplete="off" aria-describedby="pause-hint">
+          </div>`).join("")}
+        <p class="hint" id="pause-hint">Leave blank for no preference.</p>
+        <button class="primary" type="submit">Continue</button>
+      </form>
+    </section>`;
+  $("#q0")?.focus({ preventScroll: true });
+  scrollToEl(pauseBox);
+  $("#pause-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const answers = {};
+    e.target.querySelectorAll("input").forEach((input) => {
+      const answer = input.value.trim() || "no preference";
+      answers[input.dataset.question] = answer;
+      answered.push([input.dataset.question, answer]);
+    });
+    showLoading();
+    setCurrent("ask_user");
+    run("/api/resume", { thread_id: threadId, user_id: userId, answers });
+  });
+}
+
+function showPlan(plan) {
+  content.innerHTML = "";
+  let titles = [...(plan.titles || [])];
+  const place = [plan.location, (plan.country || "").toUpperCase()].filter(Boolean).join(" · ");
+  pauseBox.innerHTML = `
+    <section class="pause fade" aria-labelledby="pause-title">
+      <p class="label">Search plan</p>
+      <h2 id="pause-title">Check the search before the scout fetches postings</h2>
+      <form id="plan-form" novalidate>
+        <div class="field">
+          <label for="title-add">Job titles to search</label>
+          <ul class="chips" id="chips" aria-label="Job titles"></ul>
+          <div class="chip-add">
+            <input id="title-add" autocomplete="off" placeholder="Add a title">
+            <button class="secondary" type="button" id="title-add-btn">Add</button>
+          </div>
+          <p class="field-error" id="titles-error" hidden>Keep at least one title.</p>
+        </div>
+        <div class="row">
+          <div class="field"><label>Location</label><p class="plan-place">${esc(place) || "—"}</p></div>
+          <div class="field">
+            <label for="plan-days">Posted in the last (days)</label>
+            <input id="plan-days" type="number" min="1" max="365" inputmode="numeric" value="${esc(plan.max_days_old ?? 30)}">
+          </div>
+        </div>
+        <button class="primary" type="submit">Looks good, fetch postings</button>
+      </form>
+    </section>`;
+
+  const chips = $("#chips"), addInput = $("#title-add");
+  const draw = () => {
+    chips.innerHTML = titles.map((t, i) => `<li class="chip">${esc(t)}
+      <button type="button" data-remove="${i}" aria-label="Remove ${esc(t)}">×</button></li>`).join("");
+  };
+  const add = () => {
+    const t = addInput.value.trim();
+    if (t && !titles.some((x) => x.toLowerCase() === t.toLowerCase())) titles.push(t);
+    addInput.value = "";
+    $("#titles-error").hidden = true;
+    draw();
+  };
+  chips.addEventListener("click", (e) => {
+    const i = e.target.dataset?.remove;
+    if (i == null) return;
+    titles.splice(Number(i), 1);
+    draw();
+    addInput.focus();
+  });
+  $("#title-add-btn").addEventListener("click", add);
+  addInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); add(); }
+  });
+  draw();
+  addInput.focus({ preventScroll: true });
+  scrollToEl(pauseBox);
+
+  $("#plan-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (addInput.value.trim()) add();
+    if (!titles.length) {
+      $("#titles-error").hidden = false;
+      addInput.focus();
+      return;
+    }
+    const days = parseInt($("#plan-days").value, 10);
+    const edited = { titles, max_days_old: Number.isFinite(days) ? days : plan.max_days_old };
+    showLoading();
+    setCurrent("approve_plan");
+    run("/api/resume", { thread_id: threadId, user_id: userId, plan: edited });
+  });
+}
+
+/* ---------- Brief ---------- */
+
+function section(num, title, body) {
+  return `<section><p class="label">${num} — ${title}</p>${body}</section>`;
+}
+
+function figure(value, label) {
+  const missing = value == null || value === "—";
+  return `<div class="fig"><span class="fig-value">${missing ? "—" : esc(value)}</span>
+    <span class="fig-label">${esc(label)}${missing ? " · not enough data" : ""}</span></div>`;
+}
+
+function rangeStrip(s, cur) {
+  const spread = s.p75 - s.p25 || s.median * 0.25 || 1;
+  const lo = Math.max(0, s.p25 - spread), hi = s.p75 + spread;
+  const x = (v) => ((v - lo) / (hi - lo)) * 100;
+  const desc = `Middle 50% of disclosed annual pay: ${money(s.p25, cur)} to ${money(s.p75, cur)} ${cur}, median ${money(s.median, cur)}.`;
+  return `
+    <div class="strip">
+      <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="${esc(desc)}">
+        <line x1="0" x2="100" y1="20" y2="20" stroke="#1B1B1B" stroke-width="1" vector-effect="non-scaling-stroke"/>
+        <line x1="0" x2="0" y1="15" y2="25" stroke="#1B1B1B" vector-effect="non-scaling-stroke"/>
+        <line x1="100" x2="100" y1="15" y2="25" stroke="#1B1B1B" vector-effect="non-scaling-stroke"/>
+        <rect x="${x(s.p25)}" y="12" width="${Math.max(0.5, x(s.p75) - x(s.p25))}" height="16" fill="#1F4D3A"
+          fill-opacity="0.16" stroke="#1F4D3A" stroke-width="1" vector-effect="non-scaling-stroke"/>
+        <line x1="${x(s.median)}" x2="${x(s.median)}" y1="4" y2="36" stroke="#1F4D3A" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <span class="med" style="left:${x(s.median)}%">median ${money(s.median, cur)}</span>
+      <span class="lo" style="left:${x(s.p25)}%">p25 ${money(s.p25, cur)}</span>
+      <span class="hi" style="left:${x(s.p75)}%">p75 ${money(s.p75, cur)}</span>
+    </div>
+    <p class="strip-legend num">p25 ${money(s.p25, cur)} · median ${money(s.median, cur)} · p75 ${money(s.p75, cur)}</p>`;
+}
+
+function compensation(sal, n, cur) {
+  const fromText = sal.n_parsed_from_text ? `, ${sal.n_parsed_from_text} of them read from the description text` : "";
+  const disclosure = `Annual pay in ${esc(cur)}. Based on ${sal.n_with_pay ?? 0} of ${n} postings that disclose pay
+    (${pct(sal.n_with_pay ?? 0, n)}${fromText}); estimated salaries are excluded.`;
+  const body = sal.median != null
+    ? rangeStrip(sal, cur)
+    : `<p>Too few postings disclose pay to draw a range. At least 3 are needed.</p>`;
+  return section("02", "Compensation", `<h3>What the market pays</h3>${body}<p class="note">${disclosure}</p>`);
+}
+
+function skills(stats, n) {
+  const top = (stats.skills || []).slice(0, 10);
+  if (!top.length) return section("03", "Skills", `<p>No skills could be extracted from these postings.</p>`);
+  const max = top[0].postings;
+  const rows = top.map((s) => `
+    <li><span>${esc(s.skill)}</span>
+      <span class="track" aria-hidden="true"><span class="fill" style="display:block;width:${(s.postings / max) * 100}%"></span></span>
+      <span class="bar-num">${s.postings} · ${Math.round(s.share * 100)}%</span></li>`).join("");
+  return section("03", "Skills", `<h3>What employers ask for</h3><ul class="bars">${rows}</ul>
+    <p class="note">Postings mentioning each skill, out of all ${n} analysed. Variants such as React.js and ReactJS count as one.</p>`);
+}
+
+function demand(stats) {
+  const d = stats.demand || {}, count = d.count || 0;
+  const employers = (d.top_employers || []).map(([name, c]) =>
+    `<li><span class="name">${esc(name)}</span><span class="num">${c}</span></li>`).join("");
+  return section("04", "Demand", `
+    <div class="cols">
+      <div><h3>Who is hiring</h3>${employers ? `<ol class="ranked">${employers}</ol>` : "<p>No employer names in the data.</p>"}</div>
+      <div><h3>How recent</h3><dl class="facts">
+        <div><dt>Postings found</dt><dd class="num">${count}</dd></div>
+        <div><dt>Posted in last 7 days</dt><dd class="num">${d.posted_last_7d ?? 0} · ${pct(d.posted_last_7d ?? 0, count)}</dd></div>
+        <div><dt>Posted in last 30 days</dt><dd class="num">${d.posted_last_30d ?? 0} · ${pct(d.posted_last_30d ?? 0, count)}</dd></div>
+      </dl></div>
+    </div>`);
+}
+
+function insights(list) {
+  const rows = list.map((i) => `
+    <tr><td data-label="Dimension">${esc(i.dimension)}</td><td data-label="Finding">${esc(i.text)}</td>
+      <td data-label="Confidence"><span class="conf ${esc(i.confidence.toLowerCase())}">${esc(i.confidence)}</span></td>
+      <td class="n num" data-label="Postings">${i.postings_count}</td></tr>`).join("");
+  return section("05", "Findings", `
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">Dimension</th><th scope="col">Finding</th><th scope="col">Confidence</th><th scope="col" class="n">Postings</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="4">No findings.</td></tr>`}</tbody>
+    </table></div>
+    <p class="note">Confidence comes from the number of postings behind each finding: High ≥30, Medium 10–29, Low &lt;10.</p>`);
+}
+
+function recommendations(rec) {
+  const band = rec.salary_band || {};
+  const bandText = band.min == null && band.max == null
+    ? "Not enough data to recommend a band"
+    : `<span class="num">${money(band.min, band.currency)} – ${money(band.max, band.currency)}</span> ${esc(band.currency)} a year`;
+  return section("06", "Recommendations", `
+    <dl class="rec">
+      <dt>Advertise as</dt><dd>${esc(rec.job_title)}</dd>
+      <dt>Salary band</dt><dd>${bandText}</dd>
+      <dt>Lead the JD with</dt><dd>${esc((rec.lead_skills || []).join(", ")) || "—"}</dd>
+    </dl>`);
+}
+
+function evidence(postings, n) {
+  if (!postings.length) return section("07", "Evidence", "<p>No postings were found.</p>");
+  const items = postings.map((p) => {
+    const url = safeUrl(p.url), title = esc(p.title || "Untitled posting");
+    const parts = [url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${title}</a>` : title,
+      esc(p.company), esc(p.location), p.salary ? `<span class="num">${esc(p.salary)}</span>` : ""].filter(Boolean);
+    return `<li>${parts.join(' <span class="sep">—</span> ')}</li>`;
+  }).join("");
+  return section("07", "Evidence", `<details><summary>Sample postings (${postings.length} of ${n})</summary>
+    <ol class="postings">${items}</ol></details>`);
+}
+
+function runNotes(notes, errors) {
+  const qa = Object.entries(notes.answers || {});
+  const list = (items, cls = "") => `<ul>${items.map((x) => `<li class="${cls}">${esc(x)}</li>`).join("")}</ul>`;
+  return section("08", "Run notes", `<div class="notes">
+    ${qa.length ? `<dl class="qa">${qa.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>` : "<p>No clarifying questions were needed.</p>"}
+    <p>Postings analysed: <span class="num">${notes.postings_analysed}</span></p>
+    ${notes.assumptions?.length ? `<p class="label">Assumptions and steps</p>${list(notes.assumptions)}` : ""}
+    ${errors.length ? `<p class="label">Warnings</p>${list(errors, "warn")}` : ""}
+  </div>`);
+}
+
+function renderBrief(ev) {
+  const { brief, stats, postings = [], meta = {}, errors = [] } = ev;
+  const n = stats.postings_analysed ?? brief.run_notes.postings_analysed ?? 0;
+  const sal = stats.salary || {};
+  const cur = sal.currency || brief.recommendations.salary_band.currency || "";
+  const range = meta.date_from ? `${fmtDate(meta.date_from)} – ${fmtDate(meta.date_to)}` : "dates unavailable";
+
+  pauseBox.innerHTML = "";
+  content.innerHTML = `<div class="fade">
+    ${n < 30 ? `<p class="notice">Thin evidence — treat figures as directional.</p>` : ""}
+    <section>
+      <h2 class="memo-title">${esc(meta.role)}, ${esc(meta.location)}</h2>
+      <p class="meta">${n} postings analysed · ${range} · ${esc(cur)} · annual</p>
+    </section>
+    ${section("01", "Outlook", `
+      <div class="outlook">
+        <span class="stamp ${OUTLOOK_CLASS[brief.hiring_outlook] || ""}">${esc(brief.hiring_outlook)}</span>
+        <p>${esc(brief.outlook_reason)}</p>
+      </div>
+      <p class="summary">${esc(brief.summary)}</p>
+      <div class="figures">
+        ${figure(n, "Relevant postings")}
+        ${figure(sal.median != null ? money(sal.median, cur) : null, `Median salary, ${cur}`)}
+        ${figure(sal.p25 != null ? `${money(sal.p25, cur)}–${money(sal.p75, cur)}` : null, "Middle 50% range")}
+        ${figure(n ? pct(sal.n_with_pay ?? 0, n) : null, "Postings disclosing pay")}
+      </div>`)}
+    ${compensation(sal, n, cur)}
+    ${skills(stats, n)}
+    ${demand(stats)}
+    ${insights(brief.insights || [])}
+    ${recommendations(brief.recommendations)}
+    ${evidence(postings, n)}
+    ${runNotes(brief.run_notes, errors)}
+    <div class="actions">
+      <button class="secondary" type="button" data-action="json">Download JSON</button>
+      <button class="secondary" type="button" data-action="md">Download Markdown</button>
+      <button class="secondary" type="button" data-action="copy">Copy summary</button>
+    </div>
+  </div>`;
+}
+
+function download(text, filename, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+content.addEventListener("click", async (e) => {
+  const action = e.target.dataset?.action;
+  if (!action || !result) return;
+  const name = slug(`${result.meta.role}-${result.meta.location}`) || "brief";
+  if (action === "json") download(JSON.stringify(result.brief, null, 2), `${name}.json`, "application/json");
+  if (action === "md") download(result.markdown, `${name}.md`, "text/markdown");
+  if (action === "copy") {
+    try {
+      await navigator.clipboard.writeText(result.brief.summary);
+      e.target.textContent = "Copied";
+    } catch {
+      e.target.textContent = "Copy failed";
+    }
+    setTimeout(() => (e.target.textContent = "Copy summary"), 1600);
+  }
+});
+
+window.addEventListener("beforeprint", () => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+$("#today").textContent = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+placeRunLog();
+updateLogToggle();
+showEmpty();
+</script>
+</body>
+</html>

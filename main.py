@@ -14,15 +14,35 @@ def slugify(text):
 
 
 def run(graph, payload, config):
-    """Stream the graph, print each node as it finishes, and return any pending questions."""
-    questions = []
+    """Stream the graph, print each node as it finishes, and return the pause (or None)."""
+    pause = None
     for update in graph.stream(payload, config, stream_mode="updates"):
         for node in update:
             if node == "__interrupt__":
-                questions = update[node][0].value["questions"]
+                pause = update[node][0].value
             else:
                 print(f"-> {node}")
-    return questions
+    return pause
+
+
+def ask_questions(questions):
+    print("\nA few questions first (press Enter to skip):")
+    answers = {}
+    for n, q in enumerate(questions, 1):
+        answers[q] = input(f"{n}. {q}\n   > ").strip() or "no preference"
+    print()
+    return answers
+
+
+def review_plan(plan):
+    print("\nSearch plan:")
+    print(f"  Titles:   {', '.join(plan['titles'])}")
+    print(f"  Location: {plan['location']} ({plan['country'].upper()})")
+    print(f"  Days:     last {plan['max_days_old']}")
+    reply = input("Press Enter to accept, or type comma-separated titles:\n   > ").strip()
+    print()
+    titles = [t.strip() for t in reply.split(",") if t.strip()]
+    return {"titles": titles} if titles else "ok"
 
 
 def main():
@@ -33,6 +53,8 @@ def main():
     parser.add_argument("--remote", action="store_true")
     parser.add_argument("--currency")
     parser.add_argument("--out")
+    parser.add_argument("--approve-plan", action="store_true", help="review the search plan before fetching")
+    parser.add_argument("--user", default="default", help="whose saved preferences to use")
     args = parser.parse_args()
 
     for key in REQUIRED_KEYS:
@@ -43,16 +65,13 @@ def main():
     out_dir = args.out or f"samples/{slugify(args.role + '-' + args.location)}"
 
     graph = build_graph()
-    config = {"configurable": {"thread_id": str(uuid.uuid4())}}
+    config = {"configurable": {"thread_id": str(uuid.uuid4()), "user_id": args.user}}
 
-    questions = run(graph, {"role": args.role, "location": args.location, "extra": extra}, config)
-    while questions:
-        print("\nA few questions first (press Enter to skip):")
-        answers = {}
-        for n, q in enumerate(questions, 1):
-            answers[q] = input(f"{n}. {q}\n   > ").strip() or "no preference"
-        print()
-        questions = run(graph, Command(resume=answers), config)
+    payload = {"role": args.role, "location": args.location, "extra": extra, "approve_plan": args.approve_plan}
+    pause = run(graph, payload, config)
+    while pause:
+        reply = review_plan(pause["plan"]) if pause.get("type") == "plan" else ask_questions(pause["questions"])
+        pause = run(graph, Command(resume=reply), config)
 
     final = graph.get_state(config).values
     if not final.get("brief"):
