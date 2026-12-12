@@ -9,8 +9,9 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 ![Groq](https://img.shields.io/badge/Groq-LLMs-F55036)
 ![Vercel](https://img.shields.io/badge/Vercel-ready-000000?logo=vercel&logoColor=white)
 [![Live demo](https://img.shields.io/badge/Live%20demo-talent--scout--5qsz.vercel.app-1F4D3A)](https://talent-scout-5qsz.vercel.app)
+[![Video walkthrough](https://img.shields.io/badge/Video-walkthrough-FF0000?logo=youtube&logoColor=white)](https://youtu.be/VwIp_olglS0)
 
-**Live demo:** [talent-scout-5qsz.vercel.app](https://talent-scout-5qsz.vercel.app) · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
+**Live demo:** [talent-scout-5qsz.vercel.app](https://talent-scout-5qsz.vercel.app) · [Video walkthrough](https://youtu.be/VwIp_olglS0) · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
 
 > **Try it.** Open the [live app](https://talent-scout-5qsz.vercel.app). Enter Role `Engineer`, Location `Texas`,
 > Currency `USD`, and tick "Review search plan before fetching". Answer the two questions it asks (e.g. software, Austin),
@@ -79,6 +80,12 @@ State (`src/state.py`):
 The generated graph is in [docs/graph.md](docs/graph.md).
 
 ## Walkthrough
+
+A short video tour of the app on YouTube: [watch the walkthrough](https://youtu.be/VwIp_olglS0).
+
+[![Video walkthrough of Talent Market Scout](https://img.youtube.com/vi/VwIp_olglS0/hqdefault.jpg)](https://youtu.be/VwIp_olglS0)
+
+The screenshots below follow the same run order.
 
 ![Request form](docs/screenshots/request-form.png)
 *Request form: role, location, seniority, work mode, currency, optional plan review.*
