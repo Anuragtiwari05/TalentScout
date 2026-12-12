@@ -1,6 +1,9 @@
+import functools
 import statistics
 from collections import Counter
 from datetime import datetime, timezone
+
+from langgraph.errors import GraphInterrupt
 
 COUNTRY_CURRENCY = {"in": "INR", "us": "USD", "gb": "GBP"}
 FX_TO_INR = {"INR": 1, "USD": 83, "GBP": 105}
@@ -115,3 +118,33 @@ def confidence_for(n):
     if n >= 10:
         return "Medium"
     return "Low"
+
+
+def outlook_hint(demand, salary, n):
+    """Rule-of-thumb hiring outlook, passed to the LLM as a suggestion.
+
+    Under 15 postings means a niche role or thin data. Lots of very recent postings
+    (over 40% in the last week, on 100+ postings) means many employers are hiring now.
+    Few employers disclosing pay (under 20%, on 50+ postings) usually means pay is negotiated hard.
+    """
+    count = demand.get("count", 0)
+    if n < 15:
+        return "Hard to fill", f"Only {n} postings found, so the role is niche or the data is thin."
+    if count >= 100 and demand.get("posted_last_7d", 0) / count > 0.4:
+        return "Competitive", "Over 40% of postings are from the last 7 days, so many employers are hiring now."
+    if count >= 50 and (salary or {}).get("disclosed_share", 0) < 0.2:
+        return "Competitive", "Under 20% of postings disclose pay, which suggests pay is negotiated case by case."
+    return "Favourable", "Steady demand with no strong signs of a tight market."
+
+
+def safe_node(fn):
+    """Turn a node crash into an entry in `errors` so the run keeps going."""
+    @functools.wraps(fn)
+    def wrapper(state):
+        try:
+            return fn(state)
+        except GraphInterrupt:
+            raise  # interrupt() works by raising, let LangGraph handle it
+        except Exception as e:
+            return {"errors": [f"{fn.__name__}: {e}"]}
+    return wrapper

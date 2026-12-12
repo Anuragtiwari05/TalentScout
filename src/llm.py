@@ -38,3 +38,14 @@ def structured(llm, schema, messages, retries=2):
                 time.sleep(5)
             elif not _is_bad_output(e):
                 raise
+
+
+def invoke_with_retry(runnable, messages, retries=2):
+    """Plain invoke that waits out rate limits (same 5s backoff as structured)."""
+    for attempt in range(retries + 1):
+        try:
+            return runnable.invoke(messages)
+        except Exception as e:
+            if attempt == retries or not _is_rate_limit(e):
+                raise
+            time.sleep(5)
