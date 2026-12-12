@@ -9,6 +9,9 @@ COUNTRY_CURRENCY = {"in": "INR", "us": "USD", "gb": "GBP"}
 FX_TO_INR = {"INR": 1, "USD": 83, "GBP": 105}
 
 
+PERIOD_TO_YEAR = {"HOUR": 2080, "DAY": 260, "WEEK": 52, "MONTH": 12, "YEAR": 1}
+
+
 def annual_salary(p):
     """Yearly pay for a posting, or None if it isn't disclosed."""
     if p.get("salary_is_predicted"):
@@ -17,7 +20,10 @@ def annual_salary(p):
     if not values:
         return None
     mid = sum(values) / len(values)
-    if mid < 200:  # looks like an hourly rate
+    period = (p.get("salary_period") or "").upper()
+    if period in PERIOD_TO_YEAR:
+        mid *= PERIOD_TO_YEAR[period]
+    elif mid < 200:  # no period given and it looks like an hourly rate
         mid *= 2080
     return float(mid)
 

@@ -4,7 +4,7 @@ import uuid
 
 from langgraph.types import Command
 
-from src.config import get_required
+from src.config import REQUIRED_KEYS, get_required
 from src.graph import build_graph
 from src.report import save_run
 
@@ -35,7 +35,7 @@ def main():
     parser.add_argument("--out")
     args = parser.parse_args()
 
-    for key in ("GROQ_API_KEY", "ADZUNA_APP_ID", "ADZUNA_APP_KEY"):
+    for key in REQUIRED_KEYS:
         get_required(key)
 
     extra = {"seniority": args.seniority, "remote": args.remote or None, "currency": args.currency}
