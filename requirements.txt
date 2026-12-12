@@ -1,0 +1,8 @@
+langgraph
+langchain
+langchain-groq
+pydantic
+requests
+python-dotenv
+langgraph-checkpoint-postgres
+psycopg[binary]
