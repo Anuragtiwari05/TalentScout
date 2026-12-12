@@ -8,13 +8,13 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 ![FastAPI](https://img.shields.io/badge/FastAPI-NDJSON%20stream-009688?logo=fastapi&logoColor=white)
 ![Groq](https://img.shields.io/badge/Groq-LLMs-F55036)
 ![Vercel](https://img.shields.io/badge/Vercel-ready-000000?logo=vercel&logoColor=white)
-[![Live demo](https://img.shields.io/badge/Live%20demo-talent--scout--gamma.vercel.app-1F4D3A)](https://talent-scout-gamma.vercel.app)
+[![Live demo](https://img.shields.io/badge/Live%20demo-talent--scout--5qsz.vercel.app-1F4D3A)](https://talent-scout-5qsz.vercel.app)
 
-**Live demo:** [talent-scout-gamma.vercel.app](https://talent-scout-gamma.vercel.app) · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
+**Live demo:** [talent-scout-5qsz.vercel.app](https://talent-scout-5qsz.vercel.app) · [Write-up](WRITEUP.md) · [Sample briefs](samples/) · [Deploy guide](DEPLOY.md)
 
-> **Try it.** Open the [live app](https://talent-scout-gamma.vercel.app), enter role `Engineer` and location `Texas`, and tick
-> "Review search plan before fetching". Answer the two questions it asks (e.g. software, Austin), check the
-> title variants, then press "Looks good, fetch postings". A run takes about 1-3 minutes on the free API tiers.
+> **Try it.** Open the [live app](https://talent-scout-5qsz.vercel.app). Enter Role `Engineer`, Location `Texas`,
+> Currency `USD`, and tick "Review search plan before fetching". Answer the two questions it asks (e.g. software, Austin),
+> then approve the plan with "Looks good, fetch postings". A run takes about 1-3 minutes on the free API tiers.
 
 ![The brief](docs/screenshots/brief-header.png)
 *The brief: hiring outlook, summary and key numbers, all computed from live postings.*
@@ -87,14 +87,14 @@ The generated graph is in [docs/graph.md](docs/graph.md).
 *Human-in-the-loop on the live app: for 'Engineer, Texas' the agent pauses and asks which discipline and which city.*
 
 ![Plan review](docs/screenshots/plan-review.png)
-*Second pause: the plan built from those answers (4 junior title variants, Austin) can be edited before any API call.*
+*Second pause: the plan built from those answers (junior title variants, Austin) can be edited before any API call.*
 
 ![Run log](docs/screenshots/run-log.png)
 *Live run log streamed from the graph, including broaden retries.*
 
 ![Austin brief](docs/screenshots/texas-brief.png)
 ![Austin findings](docs/screenshots/findings-texas.png)
-*Resulting brief: Competitive outlook, pay from 12 of 30 postings with a p25-median-p75 strip, skills counted once per posting.*
+*Resulting brief: Competitive outlook, pay from 12 of 30 postings shown as a p25-median-p75 strip, skills counted once per posting.*
 
 ![Skills](docs/screenshots/skills.png)
 *Top skills, counted once per posting with variants merged.*
@@ -203,6 +203,24 @@ Deploying: see [DEPLOY.md](DEPLOY.md).
 | LLM fails or returns bad output | Falls back to the next model, then to keyword skills and a code-built brief |
 | Duplicate postings across sources | Removed; the count is in run notes |
 | Database unreachable | Warning logged, falls back to in-memory checkpoints and store |
+
+## Status
+
+What the assessment asks for, and where it is:
+
+- [x] LangGraph graph over a typed state (`AgentState` TypedDict, `src/state.py`)
+- [x] Human-in-the-loop with `interrupt()` and resume via `Command(resume=...)`
+- [x] Checkpointer: Postgres on Neon, in-memory fallback
+- [x] Two conditional edges: clarity check (ask or plan) and fetch result (broaden or analyse)
+- [x] `@tool` for job search (`search_jobs`), called by the model through tool binding
+- [x] Pydantic-validated structured output for every LLM step and the final brief
+- [x] Web UI streaming the run (FastAPI + NDJSON)
+- [x] Deployed on Vercel: [talent-scout-5qsz.vercel.app](https://talent-scout-5qsz.vercel.app)
+- [x] Second pause for plan approval
+- [x] Fallback model chain (other Groq model, then Gemini if configured)
+- [x] Long-term memory with a LangGraph Store (saved currency and seniority per user)
+
+Batching for 200+ postings is implemented but not load-tested on the free API quota. Parallel `Send` fan-out is not implemented.
 
 ## Project structure
 
