@@ -4,8 +4,5 @@
       "maxDuration": 300,
       "includeFiles": "web/**"
     }
-  },
-  "rewrites": [
-    { "source": "/(.*)", "destination": "/app.py" }
-  ]
+  }
 }

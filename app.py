@@ -4,16 +4,17 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel
 
-from src.config import REQUIRED_KEYS, get_required
+from src.config import DATABASE_URL, REQUIRED_KEYS, get_required
 from src.graph import build_graph
 from src.report import to_markdown
 from src.utils import annual_salary
 
-INDEX = Path(__file__).resolve().parent / "web" / "index.html"
+WEB_DIR = Path(__file__).resolve().parent / "web"
+INDEX = WEB_DIR / "index.html"
 SAMPLE_POSTINGS = 15
 
 app = FastAPI(title="Talent Market Scout")
@@ -130,9 +131,22 @@ def _ndjson(events):
     return StreamingResponse(events, media_type="application/x-ndjson", headers=headers)
 
 
-@app.get("/")
-def index():
+def _index():
+    if not INDEX.exists():
+        # A 404 here would look like a routing problem; this is a bundling one
+        return PlainTextResponse("web/index.html not bundled", status_code=500)
     return FileResponse(INDEX)
+
+
+@app.get("/")
+@app.get("/index.html")
+def index():
+    return _index()
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True, "index_found": INDEX.exists(), "db": bool(DATABASE_URL)}
 
 
 @app.post("/api/run")
@@ -156,3 +170,11 @@ def resume(req: ResumeRequest):
     else:
         reply = req.plan or "ok"
     return _ndjson(_stream(Command(resume=reply), req.thread_id, req.user_id))
+
+
+# Registered last so the /api routes above win. Any other path gets the page, so a refresh never 404s.
+@app.get("/{path:path}")
+def spa(path: str):
+    if path == "api" or path.startswith("api/"):
+        return JSONResponse({"detail": "Not Found"}, status_code=404)
+    return _index()
