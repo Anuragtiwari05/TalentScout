@@ -7,6 +7,7 @@ from langgraph.types import Command
 from src.config import REQUIRED_KEYS, get_required
 from src.graph import build_graph
 from src.report import save_run
+from src.utils import telemetry_line
 
 
 def slugify(text):
@@ -55,6 +56,7 @@ def main():
     parser.add_argument("--out")
     parser.add_argument("--approve-plan", action="store_true", help="review the search plan before fetching")
     parser.add_argument("--user", default="default", help="whose saved preferences to use")
+    parser.add_argument("--max-analyse", type=int, help="analyse at most this many postings")
     args = parser.parse_args()
 
     for key in REQUIRED_KEYS:
@@ -68,6 +70,8 @@ def main():
     config = {"configurable": {"thread_id": str(uuid.uuid4()), "user_id": args.user}}
 
     payload = {"role": args.role, "location": args.location, "extra": extra, "approve_plan": args.approve_plan}
+    if args.max_analyse:
+        payload["max_analyse"] = args.max_analyse
     pause = run(graph, payload, config)
     while pause:
         reply = review_plan(pause["plan"]) if pause.get("type") == "plan" else ask_questions(pause["questions"])
@@ -80,10 +84,16 @@ def main():
             print(f"- {e}")
         return
 
-    brief = final["brief"]
+    # The state's telemetry includes the last node, which the copy inside the brief can't
+    brief = {**final["brief"], "telemetry": final.get("telemetry") or {}}
     path = save_run(brief, final, out_dir)
+    grounding = final.get("grounding") or {}
     print(f"\n{brief['summary']}")
     print(f"\nOutlook: {brief['hiring_outlook']} - {brief['outlook_reason']}")
+    print(f"\n{telemetry_line(brief['telemetry'])}")
+    if grounding:
+        print(f"Grounding: {grounding['grounded']}/{grounding['checked']} numbers verified against computed stats"
+              f" ({grounding['fixed']} fixed)")
     print(f"\nSaved to {path}")
 
 

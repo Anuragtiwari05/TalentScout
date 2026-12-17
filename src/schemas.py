@@ -1,6 +1,8 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
+
+from src.utils import normalise_seniority
 
 
 class ClarityCheck(BaseModel):
@@ -18,13 +20,24 @@ class SearchPlan(BaseModel):
     target_count: int = Field(description="Roughly how many postings we want to analyse")
 
 
-class PostingSkills(BaseModel):
+class PostingInsight(BaseModel):
     id: str = Field(description='Posting id copied from the input, e.g. "3"')
-    skills: list[str] = Field(description="Concrete skills or tools mentioned in the posting")
+    relevant: bool = Field(description="True if the posting is for the requested role (or a close variant of it)")
+    seniority: Literal["intern", "junior", "mid", "senior", "lead", "unknown"] = Field(
+        description="Level from the description (years of experience, leading a team), not just the title"
+    )
+    tech_skills: list[str] = Field(default_factory=list, description="Concrete tools, languages, technologies, methods")
+    soft_skills: list[str] = Field(default_factory=list, description="People skills, e.g. communication, teamwork")
+
+    @field_validator("seniority", mode="before")
+    @classmethod
+    def _level(cls, value):
+        # Models write "Senior", "Mid-Level", "Sr."; map those instead of failing the whole batch
+        return normalise_seniority(value)
 
 
-class SkillBatch(BaseModel):
-    items: list[PostingSkills] = Field(description="One entry per posting in the batch")
+class InsightBatch(BaseModel):
+    items: list[PostingInsight] = Field(description="One entry per posting in the batch")
 
 
 class Insight(BaseModel):

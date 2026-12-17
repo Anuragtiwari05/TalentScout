@@ -1,12 +1,16 @@
 import json
 import os
+import threading
+import time
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langgraph.config import get_config, get_store
 from langgraph.types import interrupt
 
 import src.llm
+from src import history
 from src.llm import get_llm, invoke_with_retry, structured
 from src.schemas import (
     ClarityCheck,
@@ -15,22 +19,32 @@ from src.schemas import (
     Recommendations,
     RunNotes,
     SalaryBand,
+    InsightBatch,
     SearchPlan,
-    SkillBatch,
 )
 from src.state import AgentState
 from src.tools import dedupe, search_jobs
 from src.utils import (
     COUNTRY_CURRENCY,
     FX_TO_INR,
+    SOFT_SKILLS,
     confidence_for,
-    count_skills,
     demand_stats,
     extract_skills_keyword,
+    find_numbers,
+    grounding_values,
+    is_grounded,
+    normalise_seniority,
     normalise_skill,
     outlook_hint,
     safe_node,
     salary_stats,
+    seniority_from_text,
+    skill_table,
+    split_sentences,
+    split_skills,
+    submit_in_context,
+    unverified_numbers,
 )
 
 ON_VERCEL = bool(os.getenv("VERCEL"))
@@ -38,6 +52,11 @@ ON_VERCEL = bool(os.getenv("VERCEL"))
 MAX_ANALYSED = int(os.getenv("MAX_ANALYSE") or (30 if ON_VERCEL else 300))
 # 20 postings per call went over Groq's free-tier 8k tokens-per-minute limit
 SKILL_BATCH_SIZE = 15 if ON_VERCEL else 8  # bigger batches on Vercel: fewer calls, faster run
+# Groq's free tier allows few requests and tokens per minute, so at most 3 batches talk to it at once
+BATCH_SLOTS = threading.Semaphore(3)
+FETCH_WORKERS = 4
+# If the relevance check would drop more than this share, the model probably misread the role: keep everything
+MAX_IRRELEVANT_SHARE = 0.75
 SENIORITY_WORDS = {"senior", "sr", "sr.", "junior", "jr", "jr.", "lead", "principal", "staff", "head", "chief"}
 # Words that don't say anything about what the job actually is
 FILLER_WORDS = SENIORITY_WORDS | {"the", "and", "or", "of", "for", "in", "a", "an", "to", "with", "i", "ii", "iii", "-", "&", "/"}
@@ -299,9 +318,13 @@ def fetch_postings(state: AgentState):
     asked = {str(c.get("title", "")).lower() for c in calls}
     calls += [{"title": t, "location": plan["location"]} for t in plan["titles"] if t.lower() not in asked]
 
+    # One search per title, up to 4 at a time; results are read back in the planned order
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        jobs = [submit_in_context(pool, _run_search, args, plan, state.get("retry_count", 0)) for args in calls]
+        results = [job.result() for job in jobs]
+
     postings, errors, sources = list(state.get("postings", [])), [], Counter()
-    for args in calls:
-        result = _run_search(args, plan, state.get("retry_count", 0))
+    for args, result in zip(calls, results):
         postings.extend(result["postings"])
         sources.update(result.get("sources_used") or {})
         if result["error"]:
@@ -348,65 +371,160 @@ def broaden(state: AgentState):
     }
 
 
-def _extract_skills(postings):
-    llm = get_llm(fast=True)
-    skills_by_id, errors = {}, []
-    for i in range(0, len(postings), SKILL_BATCH_SIZE):
-        # Real ids are ~400-character strings the model had to copy back, which cost tokens
-        # (hitting Groq's rate limit) and got mangled. Send "1".."8" and map back here.
-        chunk = postings[i : i + SKILL_BATCH_SIZE]
-        # skills_text is the requirements part of the full description; the title alone if there's none
-        batch = []
-        for k, p in enumerate(chunk, 1):
-            text = p.get("skills_text") or p.get("description")
-            batch.append({"id": str(k), "title": p["title"], **({"description": text} if text else {})})
-        messages = [
-            SystemMessage(
-                "For each job posting, list the concrete skills, tools and technologies it asks for. "
-                "Use short names (e.g. 'python', 'sql', 'stakeholder management'). "
-                "Return one item per posting, with its id copied exactly."
-            ),
-            HumanMessage(json.dumps(batch)),
-        ]
-        try:
-            result = structured(llm, SkillBatch, messages)
-            by_short_id = {item.id.strip(): item.skills for item in result.items}
-            if set(by_short_id) <= {b["id"] for b in batch}:
-                skills_by_id.update({p["id"]: by_short_id.get(str(k), []) for k, p in enumerate(chunk, 1)})
-            elif len(result.items) == len(chunk):  # ids garbled but one item per posting: match by order
-                skills_by_id.update({p["id"]: item.skills for p, item in zip(chunk, result.items)})
-            else:
-                errors.append(f"skill extraction batch {i // SKILL_BATCH_SIZE + 1}: answer ids didn't match the postings")
-        except Exception as e:
-            errors.append(f"skill extraction batch {i // SKILL_BATCH_SIZE + 1}: {type(e).__name__}: {e}")
-    return skills_by_id, errors
+def postings_to_analyse(state):
+    return state.get("postings", [])[: state.get("max_analyse") or MAX_ANALYSED]
+
+
+def make_batches(postings, size=SKILL_BATCH_SIZE):
+    return [postings[i : i + size] for i in range(0, len(postings), size)]
+
+
+def _role_context(state):
+    """What "relevant" means for this run: the role, the planned titles and any clarifying answers."""
+    lines = [f"Requested role: {state.get('role', '')}"]
+    titles = (state.get("search_plan") or {}).get("titles")
+    if titles:
+        lines.append("Searched titles: " + ", ".join(titles))
+    lines += [f"Clarified: {q} -> {a}" for q, a in (state.get("answers") or {}).items()]
+    return "\n".join(lines)
 
 
 @safe_node
 def analyse(state: AgentState):
-    postings = state.get("postings", [])[:MAX_ANALYSED]
-    n = len(postings)
-    plan = state.get("search_plan", {})
-    notes = []
+    """Start the analysis; graph.fan_out then sends one analyse_batch per batch, in parallel."""
+    postings = postings_to_analyse(state)
+    batches = make_batches(postings)
+    note = f"Analysing {len(postings)} postings in {len(batches)} batch(es) of up to {SKILL_BATCH_SIZE}, at most 3 at a time."
+    return {"analysis_started": time.time(), "run_notes": [note] if postings else []}
 
-    # LLM skills and keyword skills on every posting, merged and counted once per posting.
-    # If an LLM batch fails, that batch still has its keyword skills.
-    llm_skills, errors = _extract_skills(postings) if postings else ({}, [])
-    skill_sets = []
-    for p in postings:
+
+def batch_payloads(state):
+    """What each analyse_batch gets through Send: its postings (trimmed) and the role to judge them against."""
+    context = _role_context(state)
+    return [
+        {
+            "batch_no": n,
+            "role_context": context,
+            "postings": [
+                {k: p.get(k) for k in ("id", "title", "skills_text", "description", "experience_text")} for p in batch
+            ],
+        }
+        for n, batch in enumerate(make_batches(postings_to_analyse(state)), 1)
+    ]
+
+
+def analyse_batch(payload: dict):
+    """One LLM call for a batch: is each posting relevant, what level is it, which tech and soft skills."""
+    chunk, n = payload["postings"], payload["batch_no"]
+    # Real ids are ~400-character strings the model had to copy back, which cost tokens
+    # and got mangled. Send "1".."8" and map back here.
+    batch = []
+    for k, p in enumerate(chunk, 1):
+        item = {"id": str(k), "title": p["title"]}
+        text = p.get("skills_text") or p.get("description")
+        if text:
+            item["description"] = text
+        if p.get("experience_text"):
+            item["experience"] = p["experience_text"]
+        batch.append(item)
+    messages = [
+        SystemMessage(
+            "For each job posting, decide:\n"
+            "- relevant: true if it is for the requested role or a close variant, false if it's a different job.\n"
+            "- seniority: intern, junior, mid, senior, lead or unknown. Judge from years of experience and "
+            "duties such as leading a team, not just the title. 0-1 years junior, 2-4 mid, 5-9 senior, 10+ or "
+            "managing people lead. unknown if there are no signals.\n"
+            "- tech_skills: concrete tools, languages, technologies and methods (short names, e.g. 'python', 'sql').\n"
+            "- soft_skills: people skills (e.g. 'communication', 'teamwork', 'leadership').\n"
+            "Return one item per posting, with its id copied exactly.\n\n" + payload["role_context"]
+        ),
+        HumanMessage(json.dumps(batch)),
+    ]
+    items, error = {}, None
+    try:
+        with BATCH_SLOTS:
+            result = structured(get_llm(fast=True), InsightBatch, messages)
+        by_short_id = {item.id.strip(): item for item in result.items}
+        if set(by_short_id) <= {b["id"] for b in batch}:
+            matched = [(p, by_short_id.get(str(k))) for k, p in enumerate(chunk, 1)]
+        elif len(result.items) == len(chunk):  # ids garbled but one item per posting: match by order
+            matched = list(zip(chunk, result.items))
+        else:
+            matched, error = [], f"analyse batch {n}: answer ids didn't match the postings"
+        items = {p["id"]: item.model_dump(exclude={"id"}) for p, item in matched if item}
+    except Exception as e:
+        error = f"analyse batch {n}: {type(e).__name__}: {e}"
+    return {"batch_results": [{"batch_no": n, "items": items, "ok": error is None}], "errors": [error] if error else []}
+
+
+def _seniority_filter(postings, levels, wanted):
+    """Keep postings at the wanted level or of unknown level. Returns (kept, note)."""
+    kept = [p for p in postings if levels[p["id"]] in (wanted, "unknown")]
+    matching = sum(1 for p in kept if levels[p["id"]] == wanted)
+    if not kept:
+        return postings, f"No postings matched seniority '{wanted}', so all levels were kept."
+    return kept, (f"Seniority filter ({wanted}): kept {matching} {wanted} and {len(kept) - matching} of unknown level, "
+                  f"dropped {len(postings) - len(kept)} at other levels.")
+
+
+@safe_node
+def merge_analysis(state: AgentState):
+    """Combine the batch answers, drop irrelevant postings (and other levels, if a seniority was asked for),
+    then compute every number the brief may use."""
+    postings = postings_to_analyse(state)
+    plan, extra = state.get("search_plan", {}), state.get("extra", {})
+    answers = {}
+    for result in state.get("batch_results", []):
+        answers.update(result["items"])
+    notes, errors = [], []
+
+    # Relevance: a posting the LLM didn't answer for is kept
+    relevant = [p for p in postings if answers.get(p["id"], {}).get("relevant", True)]
+    dropped = len(postings) - len(relevant)
+    if postings and dropped / len(postings) > MAX_IRRELEVANT_SHARE:
+        notes.append(f"The relevance check flagged {dropped} of {len(postings)} postings as other roles; "
+                     "that many looks like a misread, so all were kept.")
+        relevant = postings
+    elif dropped:
+        notes.append(f"Dropped {dropped} postings for other roles (relevance check), kept {len(relevant)}.")
+
+    # Seniority: the LLM's answer, or the rules when it had none
+    levels = {}
+    for p in relevant:
+        level = answers.get(p["id"], {}).get("seniority", "unknown")
+        if level == "unknown":
+            level = seniority_from_text(p.get("title"), f"{p.get('experience_text') or ''} {p.get('description') or ''}")
+        levels[p["id"]] = level
+    kept = relevant
+    wanted = normalise_seniority(extra.get("seniority"))
+    if extra.get("seniority") and wanted != "unknown":
+        kept, note = _seniority_filter(relevant, levels, wanted)
+        notes.append(note)
+
+    # Skills: LLM tech + keyword tech always merged; keyword soft skills only when the LLM gave nothing
+    tech_sets, soft_sets, keyword_only = [], [], 0
+    for p in kept:
+        info = answers.get(p["id"]) or {}
         keyword = p.get("keyword_skills") or extract_skills_keyword(f"{p.get('title')} {p.get('description')}")
-        skill_sets.append({normalise_skill(s) for s in [*llm_skills.get(p["id"], []), *keyword] if s and s.strip()})
-    keyword_only = sum(1 for p in postings if not llm_skills.get(p["id"]))
+        keyword_tech = [k for k in keyword if normalise_skill(k) not in SOFT_SKILLS]
+        if info.get("tech_skills") or info.get("soft_skills"):
+            tech, soft = split_skills([*info.get("tech_skills", []), *keyword_tech], info.get("soft_skills", []))
+        else:
+            keyword_only += 1
+            tech, soft = split_skills(keyword)
+        tech_sets.append(tech)
+        soft_sets.append(soft)
     if keyword_only:
         notes.append(f"Skills for {keyword_only} postings came from keyword matching only (the LLM returned none).")
 
+    n = len(kept)
     from_cur = COUNTRY_CURRENCY.get(plan.get("country", "in"), "INR")
-    to_cur = (state.get("extra", {}).get("currency") or from_cur).upper()
+    to_cur = (extra.get("currency") or from_cur).upper()
     if to_cur not in FX_TO_INR:
         errors.append(f"No FX rate for {to_cur}, reporting pay in {from_cur}.")
         to_cur = from_cur
 
-    salary = salary_stats(postings, from_cur, to_cur)
+    salary = salary_stats(kept, from_cur, to_cur)
     for cur, count in salary["conversions"].items():
         rate = FX_TO_INR[cur] / FX_TO_INR[to_cur]
         notes.append(f"Converted pay for {count} postings from {cur} to {to_cur} at a fixed rate of 1 {cur} = {rate:.4g} {to_cur}.")
@@ -415,19 +533,33 @@ def analyse(state: AgentState):
     if salary["median"] is None and n:
         notes.append(f"No pay range: {salary['reason']}.")
 
+    tech_skills = skill_table(tech_sets, n)
     stats = {
         "role": state.get("role"),
         "location": plan.get("location") or state.get("location"),
         "postings_analysed": n,
-        "postings_with_skills": sum(1 for s in skill_sets if s),
-        "demand": demand_stats(postings),
+        "postings_with_skills": sum(1 for s in tech_sets if s),
+        "demand": demand_stats(kept),
         "salary": salary,
-        "skills": [
-            {"skill": skill, "postings": count, "share": round(count / n, 2)}
-            for skill, count in count_skills(skill_sets)
-        ],
+        "seniority": dict(Counter(levels[p["id"]] for p in kept).most_common()),
+        "relevance": {"checked": len(postings), "dropped_other_roles": len(postings) - len(relevant)},
+        "tech_skills": tech_skills,
+        "soft_skills": skill_table(soft_sets, n),
+        "skills": tech_skills,  # kept for the web UI's skills chart
     }
-    return {"stats": stats, "errors": errors, "run_notes": notes}
+
+    trend = history.trend_for(state.get("role"), state.get("location"), n, salary["median"], salary["currency"])
+    if trend:
+        stats["trend"] = trend
+        notes.append(history.trend_note(trend))
+
+    # Analysis wall time: the batches ran in parallel, so their summed ms overstates it
+    started = state.get("analysis_started")
+    wall = {"nodes": {"analyse_batch": {"wall_ms": round((time.time() - started) * 1000)}}} if started else {}
+    batches = state.get("batch_results", [])
+    if batches:
+        notes.append(f"Analysed {len(batches)} batch(es) in parallel, {sum(not b['ok'] for b in batches)} failed.")
+    return {"stats": stats, "postings": kept, "errors": errors, "run_notes": notes, "telemetry": wall}
 
 
 def _run_notes(state, n, extra_assumptions=()):
@@ -440,6 +572,27 @@ def _run_notes(state, n, extra_assumptions=()):
     )
 
 
+def templates(stats, hint):
+    """One plain sentence per part of the brief, built only from stats. Used by the code-built brief and to
+    replace a sentence whose numbers aren't in the stats."""
+    n = stats.get("postings_analysed", 0)
+    demand, salary = stats.get("demand") or {}, stats.get("salary") or {}
+    tech = stats.get("tech_skills") or stats.get("skills") or []
+    if salary.get("median") is not None:
+        pay = (f"Median disclosed pay is {salary['median']:,} {salary['currency']} a year "
+               f"(middle half: {salary['p25']:,} - {salary['p75']:,}), from {salary['n_with_pay']} postings.")
+    else:
+        pay = "Too few postings disclose pay to give a reliable figure."
+    return {
+        "summary": f"Based on {n} postings for {stats.get('role') or 'this role'} in {stats.get('location') or 'this location'}.",
+        "demand": f"{demand.get('count', n)} postings found, {demand.get('posted_last_7d', 0)} of them posted in the last 7 days.",
+        "compensation": pay,
+        "skills": ("Most requested tech skills: " + ", ".join(f"{s['skill']} ({s['postings']})" for s in tech[:5]) + ".")
+        if tech else "No skills could be extracted from these postings.",
+        "outlook_reason": hint[1],
+    }
+
+
 def _fallback_brief(state, stats, n, hint, errors):
     """Brief built in code from whatever stats exist, used when the LLM can't write one."""
     role, location = state.get("role", ""), state.get("location", "")
@@ -450,30 +603,20 @@ def _fallback_brief(state, stats, n, hint, errors):
     else:
         summary = f"Automatic write-up failed. The figures below come straight from {n} postings for {role} in {location}."
 
-    demand = stats.get("demand", {})
-    salary = stats.get("salary", {})
-    skills = [(s["skill"], s["postings"]) for s in stats.get("skills", [])]
+    text = templates(stats, hint) if stats else {}
+    demand, salary = stats.get("demand", {}), stats.get("salary", {})
+    tech = stats.get("tech_skills") or stats.get("skills") or []
     insights = []
     if demand.get("count"):
-        insights.append(Insight(
-            dimension="demand",
-            text=f"{demand['count']} postings found, {demand.get('posted_last_7d', 0)} of them in the last 7 days.",
-            confidence=confidence_for(demand["count"]), postings_count=demand["count"],
-        ))
+        insights.append(Insight(dimension="demand", text=text["demand"],
+                                confidence=confidence_for(demand["count"]), postings_count=demand["count"]))
     if salary.get("median") is not None:
-        insights.append(Insight(
-            dimension="compensation",
-            text=f"Median disclosed pay is {salary['median']:,} {salary['currency']} a year "
-                 f"(middle half: {salary['p25']:,} - {salary['p75']:,}).",
-            confidence=confidence_for(salary["n_with_pay"]), postings_count=salary["n_with_pay"],
-        ))
-    if skills:
+        insights.append(Insight(dimension="compensation", text=text["compensation"],
+                                confidence=confidence_for(salary["n_with_pay"]), postings_count=salary["n_with_pay"]))
+    if tech:
         with_skills = stats.get("postings_with_skills", n)
-        insights.append(Insight(
-            dimension="skills",
-            text="Most requested skills: " + ", ".join(f"{s} ({c})" for s, c in skills[:5]) + ".",
-            confidence=confidence_for(with_skills), postings_count=with_skills,
-        ))
+        insights.append(Insight(dimension="skills", text=text["skills"],
+                                confidence=confidence_for(with_skills), postings_count=with_skills))
 
     titles = state.get("search_plan", {}).get("titles") or [role]
     currency = salary.get("currency") or state.get("extra", {}).get("currency") or "INR"
@@ -483,7 +626,7 @@ def _fallback_brief(state, stats, n, hint, errors):
         recommendations=Recommendations(
             job_title=titles[0],
             salary_band=SalaryBand(min=None, max=None, currency=currency),
-            lead_skills=[s for s, _ in skills[:5]],
+            lead_skills=[s["skill"] for s in tech[:5]],
         ),
         hiring_outlook=hint[0],
         outlook_reason=hint[1],
@@ -503,54 +646,176 @@ def _save_prefs(state):
         item = store.get(namespace, "defaults")
         store.put(namespace, "defaults", {**(item.value if item else {}), **prefs})
     except Exception as e:
-        return [f"write_brief: could not save preferences: {e}"]
+        return [f"finish: could not save preferences: {e}"]
     return []
 
 
-def write_brief(state: AgentState):
-    result = _write_brief(state)
-    errors = _save_prefs(state)
-    if errors:
-        result["errors"] = result.get("errors", []) + errors
-    return result
+# ---------- Grounding guardrail ----------
+
+def _band_numbers(brief):
+    band = brief["recommendations"]["salary_band"]
+    return [{"raw": f"{band[k]:,.0f}", "value": float(band[k]), "half": 0.5, "percent": False}
+            for k in ("min", "max") if band.get(k) is not None]
 
 
-def _write_brief(state):
-    stats = state.get("stats") or {}
+def _brief_texts(brief):
+    """Every text in the brief whose numbers must come from the stats."""
+    rec = brief["recommendations"]
+    return [brief["summary"], brief["outlook_reason"], rec["job_title"], *rec["lead_skills"],
+            *(i["text"] for i in brief["insights"])]
+
+
+def check_brief(brief, ground):
+    """(numbers checked, raw text of the ones not found in the stats)."""
+    numbers = [n for text in _brief_texts(brief) for n in find_numbers(text)] + _band_numbers(brief)
+    return len(numbers), [n["raw"] for n in numbers if not is_grounded(n, ground)]
+
+
+def fix_with_templates(brief, ground, text, title, top_tech, salary):
+    """Replace each sentence that has an unverified number with the template sentence for that part
+    (once per field; further bad sentences are dropped). Returns how many sentences were replaced."""
+    replaced = 0
+
+    def fix(value, template):
+        nonlocal replaced
+        out, used = [], False
+        for sentence in split_sentences(value):
+            if not unverified_numbers(sentence, ground):
+                out.append(sentence)
+                continue
+            replaced += 1
+            if not used:
+                out.append(template)
+                used = True
+        return " ".join(out) or template
+
+    brief["summary"] = fix(brief["summary"], text["summary"])
+    brief["outlook_reason"] = fix(brief["outlook_reason"], text["outlook_reason"])
+    for insight in brief["insights"]:
+        insight["text"] = fix(insight["text"], text.get(insight["dimension"], text["summary"]))
+    rec = brief["recommendations"]
+    if unverified_numbers(rec["job_title"], ground):
+        rec["job_title"], replaced = title, replaced + 1
+    lead = [s for s in rec["lead_skills"] if not unverified_numbers(s, ground)]
+    if len(lead) < len(rec["lead_skills"]):
+        rec["lead_skills"], replaced = lead or top_tech, replaced + 1
+    if any(not is_grounded(n, ground) for n in _band_numbers(brief)):
+        has_pay = salary.get("median") is not None
+        rec["salary_band"].update(min=salary.get("p25") if has_pay else None, max=salary.get("p75") if has_pay else None)
+        replaced += 1
+    return replaced
+
+
+def grounding_note(grounding):
+    note = f"{grounding['grounded']}/{grounding['checked']} numbers verified against computed stats"
+    if grounding["fixed"]:
+        how = "regenerated once" + (f", then {grounding['templated_sentences']} sentence(s) rebuilt from stats"
+                                    if grounding["templated_sentences"] else "")
+        note += f"; {grounding['fixed']} unsupported number(s) fixed ({how})"
+    return note + "."
+
+
+# ---------- write_brief ----------
+
+def _tidy(brief, state, stats, hint):
+    """Rules applied to every LLM brief: a valid outlook, confidence from posting counts, tech-only lead skills."""
     n = stats.get("postings_analysed", 0)
-    hint = outlook_hint(stats.get("demand", {}), stats.get("salary", {}), n, stats.get("skills"))
-    errors = list(state.get("errors", []))
-
-    if n == 0:
-        return {"brief": _fallback_brief(state, stats, n, hint, errors)}
-
-    messages = [
-        SystemMessage(
-            "You write a short job market brief for a hiring manager. Rules:\n"
-            "- Use ONLY the numbers in the stats. Never invent figures, companies or skills.\n"
-            "- If salary median is null, say pay data is too thin and leave the salary band null.\n"
-            "- Give one or more insights for each dimension: demand, compensation, skills. "
-            "postings_count is how many postings the insight rests on.\n"
-            f"- Suggested hiring outlook from simple rules: {hint[0]} ({hint[1]}) "
-            "You may disagree, but then explain why in outlook_reason.\n"
-            + ("- Data is thin (under 30 postings): say so in the summary.\n" if n < 30 else "")
-        ),
-        HumanMessage(
-            json.dumps({"stats": stats, "run_notes": state.get("run_notes", [])}, indent=2, default=str)
-        ),
-    ]
-    try:
-        brief = structured(get_llm(), MarketBrief, messages)
-    except Exception as e:
-        error = f"write_brief: {e}"
-        return {"brief": _fallback_brief(state, stats, n, hint, errors + [error]), "errors": [error]}
-
-    # Every brief gets exactly one valid outlook and a reason; fall back to the rule-based hint
     if brief.hiring_outlook not in OUTLOOKS or not (brief.outlook_reason or "").strip():
         brief.hiring_outlook, brief.outlook_reason = hint
-
     for insight in brief.insights:
+        insight.postings_count = min(max(insight.postings_count, 0), n)
         insight.confidence = confidence_for(insight.postings_count)
-    model_note = f"Model used: {src.llm.last_model_used}"
-    brief.run_notes = _run_notes(state, n, [*brief.run_notes.assumptions, model_note])
-    return {"brief": brief.model_dump(), "run_notes": [model_note]}
+    tech = [s["skill"] for s in (stats.get("tech_skills") or [])[:5]]
+    lead = [s for s in brief.recommendations.lead_skills if normalise_skill(s) not in SOFT_SKILLS]
+    brief.recommendations.lead_skills = lead or tech
+    return brief.model_dump()
+
+
+def write_brief(state: AgentState):
+    stats = state.get("stats") or {}
+    n = stats.get("postings_analysed", 0)
+    hint = outlook_hint(stats.get("demand", {}), stats.get("salary", {}), n, stats.get("tech_skills"))
+    stats_for_llm = {**stats, "outlook_hint": {"label": hint[0], "reason": hint[1]}}
+    notes_for_llm = state.get("run_notes", [])
+    ground = grounding_values(stats_for_llm, notes_for_llm)
+    errors = list(state.get("errors", []))
+    new_errors = []
+
+    brief, regenerated, first_bad, replaced = None, False, [], 0
+    if n:
+        messages = [
+            SystemMessage(
+                "You write a short job market brief for a hiring manager. Rules:\n"
+                "- Use ONLY the numbers in the stats. Never invent figures, companies or skills.\n"
+                "- If salary median is null, say pay data is too thin and leave the salary band null.\n"
+                "- Give one or more insights for each dimension: demand, compensation, skills. "
+                "postings_count is how many postings the insight rests on.\n"
+                "- Skills insights and lead_skills use tech_skills; mention soft_skills separately if useful.\n"
+                f"- Suggested hiring outlook from simple rules: {hint[0]} ({hint[1]}) "
+                "You may disagree, but then explain why in outlook_reason.\n"
+                + ("- If there is a trend, mention how postings and pay changed since the previous run.\n" if stats.get("trend") else "")
+                + ("- Data is thin (under 30 postings): say so in the summary.\n" if n < 30 else "")
+            ),
+            HumanMessage(json.dumps({"stats": stats_for_llm, "run_notes": notes_for_llm}, indent=2, default=str)),
+        ]
+        try:
+            draft = _tidy(structured(get_llm(), MarketBrief, messages), state, stats, hint)
+            _, first_bad = check_brief(draft, ground)
+            if first_bad:
+                regenerated = True
+                retry = messages + [HumanMessage(
+                    "Your previous draft used numbers that are not in the stats: " + ", ".join(first_bad)
+                    + ". Write the brief again using only numbers that appear in the stats (rounding is fine), "
+                    "or no number at all. Previous draft:\n" + json.dumps(draft, default=str)
+                )]
+                try:
+                    second = _tidy(structured(get_llm(), MarketBrief, retry), state, stats, hint)
+                    if len(check_brief(second, ground)[1]) <= len(first_bad):
+                        draft = second
+                except Exception as e:
+                    new_errors.append(f"write_brief: regeneration failed: {e}")
+                if check_brief(draft, ground)[1]:
+                    titles = state.get("search_plan", {}).get("titles") or [state.get("role", "")]
+                    top_tech = [s["skill"] for s in (stats.get("tech_skills") or [])[:5]]
+                    replaced = fix_with_templates(draft, ground, templates(stats, hint), titles[0], top_tech,
+                                                  stats.get("salary") or {})
+            brief = draft
+        except Exception as e:
+            new_errors.append(f"write_brief: {e}")
+
+    if brief is None:
+        brief = _fallback_brief(state, stats, n, hint, errors + new_errors)
+        model_note = "Brief built in code from the stats (no LLM write-up)."
+    else:
+        model_note = f"Model used: {src.llm.last_model_used}"
+
+    checked, still_bad = check_brief(brief, ground)
+    grounding = {
+        "checked": checked,
+        "grounded": checked - len(still_bad),
+        "fixed": len(first_bad),
+        "regenerated": regenerated,
+        "templated_sentences": replaced,
+        "unverified_first_draft": first_bad,
+    }
+    note = grounding_note(grounding)
+    if "Model used" in model_note:
+        assumptions = [a for a in brief["run_notes"]["assumptions"] if a not in notes_for_llm]
+        brief["run_notes"] = _run_notes(state, n, [*assumptions, model_note, note]).model_dump()
+    else:
+        brief["run_notes"]["assumptions"].append(note)
+    return {"brief": brief, "grounding": grounding, "run_notes": [model_note, note], "errors": new_errors}
+
+
+def finish(state: AgentState):
+    """Attach telemetry and grounding to the brief, remember preferences, and save the run for trends."""
+    brief = dict(state.get("brief") or {})
+    if not brief:
+        return {}
+    errors = _save_prefs(state)
+    brief["telemetry"] = state.get("telemetry") or {}
+    brief["grounding"] = state.get("grounding") or {}
+    stats = state.get("stats") or {}
+    if stats.get("postings_analysed"):
+        history.save_run(state.get("role"), state.get("location"), stats, brief, brief["telemetry"])
+    return {"brief": brief, "errors": errors}

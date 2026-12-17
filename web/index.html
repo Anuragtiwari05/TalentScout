@@ -341,12 +341,16 @@ const STEP_LABELS = {
   approve_plan: "Search plan confirmed",
   fetch_postings: "Fetching postings",
   analyse: "Analysing postings",
+  analyse_batch: "Analysed a batch of postings",
+  merge_analysis: "Computing the numbers",
   write_brief: "Drafting the brief",
+  finish: "Saving the run",
 };
 // Best guess at the node that runs next, shown as the in-progress row
 const NEXT_STEP = {
   intake: "check_clarity", check_clarity: "plan_search", ask_user: "check_clarity", plan_search: "approve_plan",
-  approve_plan: "fetch_postings", fetch_postings: "analyse", broaden: "fetch_postings", analyse: "write_brief",
+  approve_plan: "fetch_postings", fetch_postings: "analyse", broaden: "fetch_postings", analyse: "analyse_batch",
+  analyse_batch: "merge_analysis", merge_analysis: "write_brief", write_brief: "finish",
 };
 const OUTLOOK_CLASS = { "Favourable": "fav", "Competitive": "comp", "Hard to fill": "hard" };
 

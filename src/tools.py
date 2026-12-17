@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -10,7 +11,7 @@ import requests
 from langchain_core.tools import tool
 
 from src.config import JOBSPIPE_API_KEY, get_required
-from src.utils import extract_skills_keyword
+from src.utils import extract_skills_keyword, record_api_call, submit_in_context
 
 API_URL = "https://jsearch.p.rapidapi.com/search-v2"  # plain /search returns 404 on this API version
 API_HOST = "jsearch.p.rapidapi.com"
@@ -27,6 +28,8 @@ REQUIREMENTS_HINT = re.compile(
     r"requirements|qualifications|skills|must have|what you.ll (?:need|bring|do)|you will|responsibilities|experience (?:with|in)",
     re.I,
 )
+# Sentences that tell us the level: years of experience, leading or mentoring people
+EXPERIENCE_HINT = re.compile(r"\d+\s*\+?\s*(?:-|to)?\s*\d*\s*\+?\s*(?:years?|yrs?)|lead a team|manage a team|mentor|fresher|entry[- ]level", re.I)
 PAY_HINT = re.compile(r"₹|\$|£|\brs\.?\s?\d|\binr\b|\blpa\b|\blakhs?\b|\blacs?\b|\bctc\b|per annum|per hour|/\s?hr\b", re.I)
 
 
@@ -47,6 +50,7 @@ def _cached_call(cache_key, send, name, has_results):
     error = None
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
+            record_api_call()
             resp = send()
         except requests.Timeout:
             error = f"{name} request timed out"
@@ -117,6 +121,13 @@ def skills_excerpt(description, size=800):
     return description[start : start + size]
 
 
+def experience_excerpt(description, size=300):
+    """Snippets around years-of-experience or team-lead wording, so the LLM can judge seniority cheaply."""
+    description = description or ""
+    parts = [description[max(0, m.start() - 60) : m.end() + 40] for m in EXPERIENCE_HINT.finditer(description)][:3]
+    return " ... ".join(" ".join(p.split()) for p in parts)[:size]
+
+
 def _clean(job):
     # job_city/job_state are often empty; job_location is always filled
     location = ", ".join(x for x in (job.get("job_city"), job.get("job_state")) if x) or job.get("job_location")
@@ -136,6 +147,7 @@ def _clean(job):
         "contract_time": job.get("job_employment_type") or ", ".join(job.get("job_employment_types") or []) or None,
         "description": full_description[:600],
         "skills_text": skills_excerpt(full_description),
+        "experience_text": experience_excerpt(full_description),
         # Keyword skills from the full description, merged with the LLM's skills in analyse
         "keyword_skills": extract_skills_keyword(f"{job.get('job_title') or ''} {full_description}"),
         "url": job.get("job_apply_link"),
@@ -196,6 +208,7 @@ def _clean_jobspipe(job):
         "contract_time": ", ".join(statuses) or None,
         "description": full_description[:600],
         "skills_text": skills_excerpt(full_description),
+        "experience_text": experience_excerpt(full_description),
         "keyword_skills": extract_skills_keyword(f"{job.get('job_title') or ''} {full_description}"),
         # JobsPipe has no apply_url: final_url is the off-site apply link when the board gives one
         "url": job.get("final_url") or job.get("url"),
@@ -251,17 +264,25 @@ def search_jobs(
     Returns a dict with "postings" (list of postings), "total" (number of postings returned),
     "sources_used" (postings per source) and "error" (a message, or None if all went well).
     """
-    primary = fetch_jsearch(title, location, country, max_days_old, pages)
+    backup = None
+    if always_fallback:
+        # Both sources are wanted anyway, so ask them at the same time
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            primary_job = submit_in_context(pool, fetch_jsearch, title, location, country, max_days_old, pages)
+            backup_job = submit_in_context(pool, fetch_jobspipe, title, location, country, max_days_old)
+            primary, backup = primary_job.result(), backup_job.result()
+    else:
+        primary = fetch_jsearch(title, location, country, max_days_old, pages)
     postings, errors = list(primary["postings"]), [primary["error"]] if primary["error"] else []
     sources = {"jsearch": len(postings)}
 
-    if always_fallback or primary["error"] or len(postings) < MIN_FROM_PRIMARY:
+    if backup is None and (primary["error"] or len(postings) < MIN_FROM_PRIMARY):
         backup = fetch_jobspipe(title, location, country, max_days_old)
-        if not backup.get("skipped"):
-            postings.extend(backup["postings"])
-            sources["jobspipe"] = len(backup["postings"])
-            if backup["error"]:
-                errors.append(backup["error"])
+    if backup and not backup.get("skipped"):
+        postings.extend(backup["postings"])
+        sources["jobspipe"] = len(backup["postings"])
+        if backup["error"]:
+            errors.append(backup["error"])
 
     return {
         "postings": postings,

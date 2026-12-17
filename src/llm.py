@@ -1,6 +1,8 @@
+import functools
 import logging
 import os
 import re
+import threading
 import time
 
 from langchain_core.exceptions import OutputParserException
@@ -9,6 +11,7 @@ from langchain_groq import ChatGroq
 from pydantic import ValidationError
 
 from src.config import GROQ_FAST_MODEL, GROQ_MODEL, get_required
+from src.utils import record_llm_usage
 
 log = logging.getLogger(__name__)
 GEMINI_MODEL = "gemini-2.5-flash"
@@ -16,8 +19,33 @@ ON_VERCEL = bool(os.getenv("VERCEL"))
 # On Vercel, never wait more than 10s for a Groq rate limit (the fallback model is usually free sooner)
 MAX_RATE_LIMIT_WAIT = 10 if ON_VERCEL else 30
 
+# USD per 1M tokens (input, output): Groq's public on-demand list prices (groq.com/pricing) and Gemini's API
+# pricing, as widely listed in 2026 (checked 2026-12-18; a Dec 2026 rise for gpt-oss was reported but not confirmed).
+# Free-tier keys aren't billed, so this is what a run would cost on a paid plan.
+PRICES = {
+    "openai/gpt-oss-120b": (0.15, 0.60),
+    "openai/gpt-oss-20b": (0.075, 0.30),
+    "llama-3.3-70b-versatile": (0.59, 0.79),
+    "llama-3.1-8b-instant": (0.05, 0.08),
+    "gemini-2.5-flash": (0.30, 2.50),
+}
+
 # Name of the model that answered the last structured()/invoke_with_retry() call
 last_model_used = None
+
+
+def cost_usd(model, tokens_in, tokens_out):
+    """Estimated cost of one call; 0 for a model with no listed price."""
+    price_in, price_out = PRICES.get(model) or PRICES.get(f"openai/{model}") or (0, 0)
+    return (tokens_in * price_in + tokens_out * price_out) / 1_000_000
+
+
+def _record(message, fallback_name):
+    """Count a response's tokens and cost for the running node."""
+    usage = getattr(message, "usage_metadata", None) or {}
+    model = (getattr(message, "response_metadata", None) or {}).get("model_name") or fallback_name
+    tokens_in, tokens_out = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
+    record_llm_usage(model, tokens_in, tokens_out, cost_usd(model, tokens_in, tokens_out))
 
 
 def _name(model):
@@ -37,8 +65,19 @@ def _gemini():
     return ChatGoogleGenerativeAI(model=GEMINI_MODEL, temperature=0, google_api_key=key)
 
 
+_build_lock = threading.Lock()
+
+
 def get_llm(fast=False):
-    """The chosen Groq model, falling back to the other Groq model, then Gemini if configured."""
+    """The chosen Groq model, falling back to the other Groq model, then Gemini if configured.
+    Built once per process: creating the clients takes seconds (SSL setup), and they are safe to share.
+    The lock stops parallel batches from each building their own copy on a cold start."""
+    with _build_lock:
+        return _build_llm(fast)
+
+
+@functools.lru_cache(maxsize=2)
+def _build_llm(fast):
     key = get_required("GROQ_API_KEY")
     names = [GROQ_FAST_MODEL, GROQ_MODEL] if fast else [GROQ_MODEL, GROQ_FAST_MODEL]
     # On Vercel the Groq client mustn't retry by itself: it can wait a minute on a 429 before we see it
@@ -56,12 +95,16 @@ def _models(llm):
     return [llm]
 
 
-def _remember(name):
-    def record(result):
+def _parsed(name):
+    """Unpack an include_raw answer: count its tokens, then return the parsed object or raise so the next model is tried."""
+    def unpack(out):
         global last_model_used
+        _record(out.get("raw"), name)
+        if out.get("parsing_error") is not None or out.get("parsed") is None:
+            raise OutputParserException(f"{name}: {out.get('parsing_error') or 'no structured answer'}")
         last_model_used = name
-        return result
-    return RunnableLambda(record)
+        return out["parsed"]
+    return RunnableLambda(unpack)
 
 
 def _is_rate_limit(e):
@@ -87,7 +130,8 @@ def structured(llm, schema, messages, retries=2):
     Each model gets its own structured-output chain, so an error or malformed answer
     from one falls through to the next before we retry.
     """
-    chains = [m.with_structured_output(schema) | _remember(_name(m)) for m in _models(llm)]
+    # include_raw keeps the AIMessage, which carries the token usage
+    chains = [m.with_structured_output(schema, include_raw=True) | _parsed(_name(m)) for m in _models(llm)]
     chain = chains[0].with_fallbacks(chains[1:])
     for attempt in range(retries + 1):
         try:
@@ -107,6 +151,7 @@ def invoke_with_retry(runnable, messages, retries=2):
     for attempt in range(retries + 1):
         try:
             result = runnable.invoke(messages)
+            _record(result, last_model_used or "unknown")
             last_model_used = (getattr(result, "response_metadata", None) or {}).get("model_name") or last_model_used
             return result
         except Exception as e:

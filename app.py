@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Str
 from langgraph.types import Command
 from pydantic import BaseModel
 
+from src import history
 from src.config import DATABASE_URL, REQUIRED_KEYS, get_required
 from src.graph import build_graph
 from src.report import to_markdown
@@ -77,11 +78,15 @@ def _done_event(values):
     postings = values.get("postings", [])
     dates = sorted(p["created"][:10] for p in postings if p.get("created"))
     role, location = values.get("role", ""), values.get("location", "")
+    telemetry = values.get("telemetry") or {}
+    brief = {**values["brief"], "telemetry": telemetry}
     return {
         "type": "done",
-        "brief": values["brief"],
-        "markdown": to_markdown(values["brief"], role, location, values.get("errors")),
+        "brief": brief,
+        "markdown": to_markdown(brief, role, location, values.get("errors")),
         "stats": values.get("stats") or {},
+        "telemetry": telemetry,
+        "grounding": values.get("grounding") or {},
         "postings": [
             {
                 "title": p.get("title"),
@@ -235,6 +240,12 @@ def index():
 @app.get("/api/health")
 def health():
     return {"ok": True, "index_found": INDEX.exists(), "db": bool(DATABASE_URL)}
+
+
+@app.get("/api/history")
+def run_history(limit: int = 20):
+    """Recent finished runs (role, city, postings, pay, outlook, top skills, telemetry). Empty without a database."""
+    return {"db": bool(DATABASE_URL), "runs": history.recent_runs(min(max(limit, 1), 100))}
 
 
 @app.post("/api/run")

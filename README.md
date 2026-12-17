@@ -20,6 +20,25 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 ![The brief](docs/screenshots/brief-header.png)
 *The brief: hiring outlook, summary and key numbers, all computed from live postings.*
 
+## What's new (Phase 1)
+
+- **One LLM call per batch tells us everything about a posting:** is it really this role, what level is it
+  (from years of experience and team-lead duties, not just the title), and which tech and soft skills it asks for.
+  Postings for other roles are dropped; asking for a seniority keeps that level plus "unknown".
+- **Parallel analysis with LangGraph `Send`:** batches run side by side (at most 3 in flight for Groq's limits),
+  and job searches for each title run concurrently. The model clients are now built once per process (that alone
+  saved ~4s per LLM step).
+- **Grounding guardrail:** every number in the brief is checked against the computed stats. A brief with an
+  unsupported number is regenerated once; if it still has one, that sentence is rebuilt from the stats.
+  Each brief says e.g. "12/12 numbers verified against computed stats".
+- **Telemetry:** time, tokens and estimated USD cost per node and per model, plus LLM and job API call counts,
+  in the brief JSON, the Markdown and the stream's `done` message.
+- **Run history and trends** (with `DATABASE_URL`): each run is saved; the next run for the same role and city
+  reports how postings and median pay moved. `GET /api/history?limit=20` lists recent runs.
+- **Tests:** `pip install -r requirements-dev.txt && pytest` (47 unit tests, no network or keys needed).
+
+See [CHANGELOG.md](CHANGELOG.md) for the decisions behind these.
+
 ## The problem
 
 Before opening a role, a hiring manager wants to know: how many companies are hiring for it, what they pay, and
@@ -57,8 +76,11 @@ flowchart TD
     fetch_postings -->|"< 30 postings and retries < 2"| broaden
     broaden --> fetch_postings
     fetch_postings -->|enough, or retries used| analyse
-    analyse --> write_brief
-    write_brief --> brief[(brief: JSON + Markdown)]
+    analyse -->|"Send, one per batch"| analyse_batch["analyse_batch x N<br/>(parallel)"]
+    analyse_batch --> merge_analysis
+    merge_analysis --> write_brief["write_brief<br/>(+ grounding check)"]
+    write_brief --> finish
+    finish --> brief[(brief: JSON + Markdown)]
 ```
 
 State (`src/state.py`):
@@ -71,10 +93,15 @@ State (`src/state.py`):
 | `clarify_rounds` | int | Caps clarification at 2 rounds |
 | `search_plan` | dict | Titles, location, country, days, pages |
 | `approve_plan` | bool | Pause for plan review before fetching |
-| `postings` | list[dict] | Cleaned, de-duplicated postings from both sources |
+| `postings` | list[dict] | Cleaned, de-duplicated postings; after analysis, only the relevant ones |
 | `retry_count` | int | Broaden retries so far |
-| `stats` | dict | Demand, salary and skill numbers computed in Python |
-| `brief` | dict | Final brief, validated by Pydantic |
+| `max_analyse` | int | Cap on postings analysed this run (`--max-analyse`) |
+| `analysis_started` | float | When the parallel analysis began, for its wall-clock time |
+| `batch_results` | list[dict] | One entry per `analyse_batch` (relevance, seniority, tech and soft skills per posting); `operator.add` reducer |
+| `stats` | dict | Demand, salary, `tech_skills`, `soft_skills`, `seniority`, `relevance` and `trend`, computed in Python |
+| `brief` | dict | Final brief, validated by Pydantic, with `telemetry` and `grounding` attached |
+| `grounding` | dict | `{checked, grounded, fixed, ...}`: numbers in the brief checked against the stats |
+| `telemetry` | dict | `{nodes: {name: {ms, tokens_in, tokens_out, cost_usd}}, models, total_ms, total_cost_usd, llm_calls, api_calls}`; merging reducer |
 | `errors`, `run_notes` | list[str] | Appended by every node; shown in the brief |
 
 The generated graph is in [docs/graph.md](docs/graph.md).
@@ -158,7 +185,7 @@ cp .env.example .env              # then fill it in
 | `GROQ_API_KEY` | yes | LLM calls |
 | `RAPIDAPI_KEY` | yes | JSearch on RapidAPI |
 | `JOBSPIPE_API_KEY` | recommended | Fallback job source |
-| `DATABASE_URL` | optional | Postgres (Neon) for checkpoints and saved preferences; in memory without it |
+| `DATABASE_URL` | optional | Postgres (Neon) for checkpoints, saved preferences and run history; in memory without it |
 | `GOOGLE_API_KEY` | optional | Gemini 2.5 Flash as the last fallback model |
 | `GROQ_MODEL`, `GROQ_FAST_MODEL` | optional | Override the two Groq models |
 
@@ -178,6 +205,7 @@ python main.py --role "Engineer" --location "Texas" --seniority mid --remote --c
 | `--currency` | INR, USD, GBP (defaults to a saved preference, then the country's currency) |
 | `--approve-plan` | Review the search plan before fetching (Enter accepts, or type new titles) |
 | `--user` | Whose saved preferences to use (default `default`) |
+| `--max-analyse` | Analyse at most this many postings |
 | `--out` | Output folder (default `samples/<role>-<location>`) |
 
 Web UI:
@@ -227,7 +255,12 @@ What the assessment asks for, and where it is:
 - [x] Fallback model chain (other Groq model, then Gemini if configured)
 - [x] Long-term memory with a LangGraph Store (saved currency and seniority per user)
 
-Batching for 200+ postings is implemented but not load-tested on the free API quota. Parallel `Send` fan-out is not implemented.
+- [x] Parallel analysis with `Send` fan-out and a merge node
+- [x] Grounding check on every number in the brief
+- [x] Per-node telemetry (time, tokens, cost) and run history with trends
+- [x] Unit tests (`pytest`)
+
+Batching for 200+ postings is implemented but not load-tested on the free API quota.
 
 ## Project structure
 
@@ -239,13 +272,15 @@ Batching for 200+ postings is implemented but not load-tested on the free API qu
 │   ├── graph.py        Graph wiring, Postgres checkpointer and store
 │   ├── nodes.py        One function per node
 │   ├── tools.py        search_jobs tool: JSearch + JobsPipe, cache, dedupe
-│   ├── utils.py        Salary parsing, stats, skill aliases, outlook rules
+│   ├── utils.py        Salary parsing, stats, skills, seniority, outlook rules, telemetry, grounding
+│   ├── history.py      Run history in Postgres, trends between runs
 │   ├── llm.py          Groq models, fallback chain, structured output
 │   ├── schemas.py      Pydantic models for LLM output and the brief
 │   ├── state.py        AgentState
 │   ├── report.py       Markdown and file output
 │   └── config.py       Environment variables
 ├── web/index.html      Single-page UI
+├── tests/              pytest unit tests
 ├── samples/            Two sample runs
 ├── docs/               Graph diagram and screenshots
 ├── WRITEUP.md          Design write-up
@@ -256,7 +291,7 @@ Batching for 200+ postings is implemented but not load-tested on the free API qu
 ## Limitations and what's next
 
 India postings rarely state pay, and what we find is often parsed from text. FX rates are fixed. Relevance is a
-keyword filter on titles. Free API quotas cap how much one run can fetch. Next: live FX rates, salary benchmarks to
+keyword filter on titles plus an LLM relevance check. Free API quotas cap how much one run can fetch. Next: live FX rates, salary benchmarks to
 fill the pay gap, an eval set for skill extraction, and weekly trend tracking. More in [WRITEUP.md](WRITEUP.md).
 
 ---
