@@ -1,8 +1,6 @@
 import json
 from pathlib import Path
 
-from src.utils import telemetry_line
-
 
 def _money(value):
     return f"{value:,.0f}" if value is not None else "?"
@@ -55,12 +53,6 @@ def to_markdown(brief: dict, role, location, errors=None) -> str:
     if notes["assumptions"]:
         lines.append("\n**Assumptions and steps:**")
         lines += [f"- {a}" for a in notes["assumptions"]]
-    grounding = brief.get("grounding")
-    if grounding:
-        lines.append(f"\n**Grounding:** {grounding['grounded']}/{grounding['checked']} numbers verified against computed stats"
-                     + (f", {grounding['fixed']} fixed" if grounding.get("fixed") else ""))
-    if brief.get("telemetry"):
-        lines.append(f"\n**Run cost:** {telemetry_line(brief['telemetry']).removeprefix('Telemetry: ')}")
     if errors:
         lines.append("\n**Errors:**")
         lines += [f"- {e}" for e in errors]

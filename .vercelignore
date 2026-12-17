@@ -3,12 +3,3 @@
 venv/
 samples/
 __pycache__/
-mcp_server.py
-requirements-mcp.txt
-evals/
-tests/
-.github/
-Dockerfile
-docker-compose.yml
-.dockerignore
-media/

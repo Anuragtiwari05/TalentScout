@@ -3,15 +3,14 @@ import json
 import os
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 from pathlib import Path
 
 import requests
 from langchain_core.tools import tool
 
-from src.config import JOBSPIPE_API_KEY, get_required, has_key
-from src.utils import extract_skills_keyword, neutralise_injection, record_api_call, submit_in_context
+from src.config import JOBSPIPE_API_KEY, get_required
+from src.utils import extract_skills_keyword
 
 API_URL = "https://jsearch.p.rapidapi.com/search-v2"  # plain /search returns 404 on this API version
 API_HOST = "jsearch.p.rapidapi.com"
@@ -22,16 +21,12 @@ RETRY_DELAYS = [1, 2, 4]
 MAX_PAGES = 3
 # Below this many JSearch postings we also ask JobsPipe (JSearch gives 10 per page)
 MIN_FROM_PRIMARY = 20
-# For evals and demos: make every search fail as if the jobs API were down
-SIMULATE_API_ERROR = os.getenv("SCOUT_SIMULATE_API_ERROR") == "1"
 # Words that usually sit next to a pay figure in a job description
 # Where the requirements usually start; the first few hundred characters tend to be company boilerplate
 REQUIREMENTS_HINT = re.compile(
     r"requirements|qualifications|skills|must have|what you.ll (?:need|bring|do)|you will|responsibilities|experience (?:with|in)",
     re.I,
 )
-# Sentences that tell us the level: years of experience, leading or mentoring people
-EXPERIENCE_HINT = re.compile(r"\d+\s*\+?\s*(?:-|to)?\s*\d*\s*\+?\s*(?:years?|yrs?)|lead a team|manage a team|mentor|fresher|entry[- ]level", re.I)
 PAY_HINT = re.compile(r"₹|\$|£|\brs\.?\s?\d|\binr\b|\blpa\b|\blakhs?\b|\blacs?\b|\bctc\b|per annum|per hour|/\s?hr\b", re.I)
 
 
@@ -52,7 +47,6 @@ def _cached_call(cache_key, send, name, has_results):
     error = None
     for attempt in range(len(RETRY_DELAYS) + 1):
         try:
-            record_api_call()
             resp = send()
         except requests.Timeout:
             error = f"{name} request timed out"
@@ -109,8 +103,8 @@ def _salary_text(job):
     """JSearch's salary string if it has one, else the parts of the description that mention pay."""
     text = job.get("job_salary_string") or job.get("job_salary")
     if text:
-        return neutralise_injection(str(text))
-    desc = neutralise_injection(job.get("job_description") or "")
+        return str(text)
+    desc = job.get("job_description") or ""
     parts = [desc[max(0, m.start() - 60) : m.end() + 60] for m in PAY_HINT.finditer(desc)][:3]
     return " ... ".join(parts) or None
 
@@ -123,20 +117,13 @@ def skills_excerpt(description, size=800):
     return description[start : start + size]
 
 
-def experience_excerpt(description, size=300):
-    """Snippets around years-of-experience or team-lead wording, so the LLM can judge seniority cheaply."""
-    description = description or ""
-    parts = [description[max(0, m.start() - 60) : m.end() + 40] for m in EXPERIENCE_HINT.finditer(description)][:3]
-    return " ... ".join(" ".join(p.split()) for p in parts)[:size]
-
-
 def _clean(job):
     # job_city/job_state are often empty; job_location is always filled
     location = ", ".join(x for x in (job.get("job_city"), job.get("job_state")) if x) or job.get("job_location")
-    full_description = neutralise_injection(job.get("job_description") or "")
+    full_description = job.get("job_description") or ""
     return {
         "id": job.get("job_id"),
-        "title": neutralise_injection(job.get("job_title")),
+        "title": job.get("job_title"),
         "company": job.get("employer_name"),
         "location": location or None,
         "salary_min": job.get("job_min_salary"),
@@ -149,7 +136,6 @@ def _clean(job):
         "contract_time": job.get("job_employment_type") or ", ".join(job.get("job_employment_types") or []) or None,
         "description": full_description[:600],
         "skills_text": skills_excerpt(full_description),
-        "experience_text": experience_excerpt(full_description),
         # Keyword skills from the full description, merged with the LLM's skills in analyse
         "keyword_skills": extract_skills_keyword(f"{job.get('job_title') or ''} {full_description}"),
         "url": job.get("job_apply_link"),
@@ -158,11 +144,11 @@ def _clean(job):
 
 
 def fetch_jsearch(title, location, country="in", max_days_old=30, pages=1):
-    """Up to `pages` pages from JSearch. Returns {"postings", "error"}, never raises.
-    Skipped (no postings, no error) when RAPIDAPI_KEY isn't set."""
-    if not has_key("RAPIDAPI_KEY"):
-        return {"postings": [], "error": None, "skipped": True}
-    api_key = get_required("RAPIDAPI_KEY")
+    """Up to `pages` pages from JSearch. Returns {"postings", "error"}, never raises."""
+    try:
+        api_key = get_required("RAPIDAPI_KEY")
+    except RuntimeError as e:
+        return {"postings": [], "error": str(e)}
 
     params = {
         "query": f"{title} in {location}" if location else title,
@@ -192,11 +178,11 @@ def fetch_jsearch(title, location, country="in", max_days_old=30, pages=1):
 # ---------- JobsPipe (fallback) ----------
 
 def _clean_jobspipe(job):
-    full_description = neutralise_injection(job.get("description") or "")
+    full_description = job.get("description") or ""
     statuses = job.get("employment_statuses") or []
     return {
         "id": f"jobspipe-{job.get('id')}",
-        "title": neutralise_injection(job.get("job_title")),
+        "title": job.get("job_title"),
         "company": job.get("company"),
         "location": job.get("location"),
         # JobsPipe already annualises pay, in the posting's own currency
@@ -204,13 +190,12 @@ def _clean_jobspipe(job):
         "salary_max": job.get("max_annual_salary"),
         "salary_currency": job.get("salary_currency"),
         "salary_period": "YEAR" if job.get("min_annual_salary") or job.get("max_annual_salary") else None,
-        "salary_text": neutralise_injection(job.get("salary_string")),
+        "salary_text": job.get("salary_string"),
         "salary_is_predicted": False,
         "created": job.get("date_posted"),
         "contract_time": ", ".join(statuses) or None,
         "description": full_description[:600],
         "skills_text": skills_excerpt(full_description),
-        "experience_text": experience_excerpt(full_description),
         "keyword_skills": extract_skills_keyword(f"{job.get('job_title') or ''} {full_description}"),
         # JobsPipe has no apply_url: final_url is the off-site apply link when the board gives one
         "url": job.get("final_url") or job.get("url"),
@@ -266,34 +251,17 @@ def search_jobs(
     Returns a dict with "postings" (list of postings), "total" (number of postings returned),
     "sources_used" (postings per source) and "error" (a message, or None if all went well).
     """
-    if SIMULATE_API_ERROR:
-        return {"postings": [], "total": 0, "sources_used": {}, "error": "Simulated jobs API error (SCOUT_SIMULATE_API_ERROR=1)"}
-    backup = None
-    if not has_key("RAPIDAPI_KEY"):
-        # No JSearch key: JobsPipe is the only source
-        only = fetch_jobspipe(title, location, country, max_days_old)
-        if only.get("skipped"):
-            return {"postings": [], "total": 0, "sources_used": {}, "error": "No job source is set up (RAPIDAPI_KEY or JOBSPIPE_API_KEY)."}
-        return {"postings": only["postings"], "total": len(only["postings"]), "sources_used": {"jobspipe": len(only["postings"])},
-                "error": only["error"]}
-    if always_fallback:
-        # Both sources are wanted anyway, so ask them at the same time
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            primary_job = submit_in_context(pool, fetch_jsearch, title, location, country, max_days_old, pages)
-            backup_job = submit_in_context(pool, fetch_jobspipe, title, location, country, max_days_old)
-            primary, backup = primary_job.result(), backup_job.result()
-    else:
-        primary = fetch_jsearch(title, location, country, max_days_old, pages)
+    primary = fetch_jsearch(title, location, country, max_days_old, pages)
     postings, errors = list(primary["postings"]), [primary["error"]] if primary["error"] else []
     sources = {"jsearch": len(postings)}
 
-    if backup is None and (primary["error"] or len(postings) < MIN_FROM_PRIMARY):
+    if always_fallback or primary["error"] or len(postings) < MIN_FROM_PRIMARY:
         backup = fetch_jobspipe(title, location, country, max_days_old)
-    if backup and not backup.get("skipped"):
-        postings.extend(backup["postings"])
-        sources["jobspipe"] = len(backup["postings"])
-        if backup["error"]:
-            errors.append(backup["error"])
+        if not backup.get("skipped"):
+            postings.extend(backup["postings"])
+            sources["jobspipe"] = len(backup["postings"])
+            if backup["error"]:
+                errors.append(backup["error"])
 
     return {
         "postings": postings,
