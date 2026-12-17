@@ -1,5 +1,49 @@
 # Changelog
 
+## Redesign: job market globe
+
+The Phase 3 page was rejected and replaced; none of its look was kept. The backend API and NDJSON events are unchanged.
+
+- **Files:** `web/index.html`, `web/styles.css`, `web/app.js` (stream client, mission panel, pauses, brief, chat, JD,
+  history) and `web/globe.js`. `app.py` now serves files from `web/` with explicit content types, because on Windows
+  `mimetypes` can say `text/plain` for `.js` and browsers refuse that for modules. It never serves anything outside
+  `web/`, and new tests in `tests/test_web.py` cover this. `vercel.json` already includes `web/**`.
+- **The brief was cut off.** It ended at "Ambient life before any search: pins + soft". The rest was decided here:
+  - Soft pulsing rings on hiring hubs, with arcs passing between them.
+  - The camera flies to the searched place, and arcs stream in while fetching. Wider arcs show the search being widened.
+  - A mint ring marks each parallel batch, and amber marks a pause.
+  - Pins in the outlook colour mark the result. Past runs show as pins too.
+- **Libraries:**
+  - globe.gl 2.46.2 as its UMD bundle, which contains three r185. Decision: the jsDelivr `+esm` build pulls in four
+    different three.js versions (about 5.7 MB).
+  - Bloom uses `UnrealBloomPass` from three@0.185.1, the version that matches the bundle. Its render call is wrapped,
+    so a failure turns bloom off instead of breaking the globe.
+  - GSAP 3.12.5 with ScrollTrigger, and Lenis 1.1.20.
+  - Fonts from Fontsource on jsDelivr.
+- **Atlas:** world-atlas `countries-110m.json` (108 KB) through a small TopoJSON decoder, so there is no extra library.
+  Antarctica is left out.
+- **Places:** without a geocoding API, a table of about 90 cities, states and regions is used, plus country centroids
+  from the atlas. "Remote" or an unknown place keeps the globe rotating instead of guessing.
+- **Mission panel:** seven stages mapped from the real nodes. A step event means that node finished. Broaden shows
+  "widened n/2", and batches add a chip each because their number isn't known before they start. Grounding shows
+  "x/y" at the end.
+- **Kept:** validation, both pauses (questions and plan chips, blank answers as "no preference"), auto-continue on
+  `continue` or a dropped connection (up to 4 times), chat with typed answers and citation chips, the JD modal with
+  copy and download, history (localStorage briefs plus `/api/history`), JSON and Markdown downloads, copy summary,
+  and printing as a light memo.
+- **Accessibility:**
+  - The run log and status are `aria-live`, and the pause card is an assertive dialog.
+  - Decoded text carries an `aria-label` with the final text.
+  - The main page is `inert` while the drawer is open, and Escape closes it.
+  - Focus rings are visible. Muted text on the background is about 5.3:1.
+- **Checks:**
+  - 61 tests pass (3 new web tests) and 137/137 offline eval checks pass. uvicorn served `/`, the CSS and both JS
+    files with the right types.
+  - In jsdom, with a fake NDJSON stream, a whole run went through with no errors: validation, both pauses, broaden,
+    auto-continue, two batches, done, brief, chat, JD and the history cards. `globe.js` was also driven with a stub
+    globe.gl and the real atlas (176 countries, place lookups, every mode).
+  - Not checked: real WebGL rendering and bloom, because no browser was used.
+
 ## Phase 3: cinematic pixel UI with live agent graph
 
 Only `web/index.html` changed; the backend API and NDJSON events are the same. Fonts come from Fontsource and the

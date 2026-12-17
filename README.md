@@ -32,25 +32,24 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 - Telemetry (time, tokens, cost per node), run history, rate limits and a prompt-injection guard.
 - Evals with a CI gate, an MCP server for Claude Desktop, and Docker.
 
-## What's new (Phase 3)
+## What's new (redesign: the job market globe)
 
-- The web page was rebuilt as a dark, cinematic page with pixel-art details. A paper mode keeps the old light look,
-  and printing always uses it. See [Design](#design).
-- **Live agent graph:** the real LangGraph nodes light up as `step` events arrive. Broadening loops show "retry 1/2",
-  the analyse_batch nodes fan out in parallel and join again, and paused nodes pulse amber. A side ticker shows
-  elapsed time, then LLM calls, tokens and estimated cost when the run ends.
-- **Ask the market** drawer (`/api/chat`) with cited postings, a JD modal (`/api/jd`) with copy and download, a strip
-  of recent runs (`/api/history` plus briefs saved in the browser), and a telemetry footer on every brief.
-- The backend API did not change. It is still one HTML file, with GSAP, ScrollTrigger and Lenis loaded from jsDelivr.
+- The web UI was replaced by a "mission control" page built around a 3D pixel globe (globe.gl). Countries are drawn as
+  glowing hexagons. Arcs stream into the searched city while postings are fetched, a ring pulses for every parallel
+  batch, and the finished run leaves pins in the outlook colour. See [Design](#design).
+- A **mission panel** follows the real graph: read, clarify, plan, fetch (with "widened 1/2"), parallel batches,
+  write, verify ("9/9"). It also shows live elapsed time, and LLM calls, tokens and cost when the run ends.
+- Both pauses, auto-continue, the chat drawer, the JD modal, history (also shown as pins on the globe), downloads and
+  a light printed memo all still work.
+- The page is split into `web/index.html`, `web/styles.css`, `web/app.js` and `web/globe.js`, served by `app.py`.
+  The API is unchanged.
 
 Screenshots to add (placeholders for now):
 
-| File | Shows |
-|---|---|
-| `docs/screenshots/intro.gif` | The intro: letterbox, decoding title, drifting pixel postings |
-| `docs/screenshots/live-graph.gif` | A run on the live graph, with parallel batches and a broaden loop |
-| `docs/screenshots/brief.png` | The brief after the scroll reveal |
-| `docs/screenshots/chat.png` | The Ask the market drawer with citation chips |
+- `docs/screenshots/intro.gif`: the globe assembling from hex pixels as the title decodes
+- `docs/screenshots/live-graph.gif`: a run, with arcs into the city and the mission panel stepping through the graph
+- `docs/screenshots/brief.png`: the brief over the dimmed globe
+- `docs/screenshots/chat.png`: the Ask the market drawer with citation chips
 
 ## What's new (Phase 2)
 
@@ -353,27 +352,30 @@ Deploying: see [DEPLOY.md](DEPLOY.md).
 
 ## Design
 
-The direction is "a late-night market terminal meets a film title sequence". The aim is a tool that feels like
-watching a market being read, not a dashboard template.
+The direction is "mission control for the world's job market": one globe that shows what the agent is doing, with
+plain, readable cards for the results.
 
-- **Palette:** near-black `#0B0B0A`, warm paper text `#EDE8DC`, muted `#8C877C`, hairlines `#26241F`. Phosphor green
-  `#7CF29A` is the only accent, and it is used only for live or verified things. Outlook colours: Favourable `#7CF29A`,
-  Competitive `#F2B84B`, Hard to fill `#F26B4B`. Paper mode brings back the earlier light palette.
-- **Type:** Newsreader for headlines, IBM Plex Sans for body text, IBM Plex Mono for data, and Silkscreen only for small
-  pixel labels and badges. All numbers use tabular figures.
-- **Film texture:** canvas grain at about 3.5% opacity and 12 fps, a vignette, 2% scanlines, and letterbox bars that open
-  on load. The grain stops while the tab is hidden and is turned off in paper mode, on screens up to 480px wide, with
-  data saver on, or with reduced motion.
-- **Pixel engine** (one small module in the page): `reveal` draws a snapshot of an element, then sharpens it through
-  24, 12, 6 and 3 px blocks in about 600 ms. `dissolve` scatters the blocks and lets them fall away. `decode` scrambles
-  text left to right, and `count` counts numbers up in mono with a pixel flicker.
-- **Every animation explains something.** Graph packets show which edge the run took. During fetch, posting cards fall
-  into a bin. After the run they replay with the real counts: kept postings land green, duplicates break into pixels,
-  and other roles are struck out. A pause dims the run and brings the question card in. The outlook stamp lands with a
-  2px shake. The salary strip draws p25 to p75 and then drops the median in. Skill bars grow in rank order.
-- **Accessibility:** with reduced motion there is no intro, no shake and no scramble, only simple fades. The run log and
-  pause card are `aria-live`, every control works from the keyboard with visible focus rings, colours meet AA contrast,
-  and the layout works from 360px to 1440px.
+- **Palette:** deep space `#05070D` with a faint radial glow behind the globe, text `#E9EEF7`, muted `#7C879B`.
+  Signal colours each mean one thing: cyan `#4FE3FF` for data and arcs, amber `#FFB547` for pauses, mint `#5CF2A6` for
+  success and Favourable, coral `#FF6B5B` for Hard to fill and errors.
+- **Glow only on light sources:** layered shadows on live dots, the primary button, the outlook label and the bars,
+  plus three.js bloom (UnrealBloomPass) with a threshold that catches pins, arcs and rings but not the dim land.
+- **Type:** Space Grotesk for headlines, Inter Tight for body text, and JetBrains Mono for numbers, with tabular figures.
+  Cards are rounded (16-20px) with 1px inner borders at 8% white. Backdrop blur is used only on overlays.
+- **Globe** (`web/globe.js`): world-atlas 110m countries (decoded from TopoJSON by a 20-line helper, no extra library)
+  drawn as hexagons (resolution 3, margin 0.3, cyan at 35%), with a cyan atmosphere, a slow auto-rotate and a starfield.
+  On load, the countries drop from scattered heights in longitude bands, then the title decodes in.
+- **Every animation means something:**
+  - Before a search, arcs between hiring hubs show postings moving.
+  - When a run starts, the camera flies to the place.
+  - Arcs into the city mean postings arriving; wider arcs mean the search was widened.
+  - A mint pulse means a parallel batch finished. Amber means the run is waiting for you.
+  - At the end, pins land in the outlook colour.
+  - In the brief, numbers count up, the pay band grows from p25 to p75 before the median drops in, and skill bars
+    grow in rank order.
+- **Fallbacks:** without WebGL, or if the CDN fails, the globe is skipped and everything else still works. Small screens,
+  data saver and low-end devices get a lighter globe with no bloom. With reduced motion there is no intro, no
+  auto-rotate and no scramble, only simple fades.
 
 ## Design decisions
 
@@ -442,7 +444,10 @@ Batching for 200+ postings is implemented but not load-tested on the free API qu
 │   ├── state.py        AgentState
 │   ├── report.py       Markdown and file output
 │   └── config.py       Environment variables
-├── web/index.html      Single-page UI
+├── web/index.html      Page shell
+├── web/styles.css      Styles (mission control look, print memo)
+├── web/app.js          Stream client, mission panel, pauses, brief, chat, JD, history
+├── web/globe.js        The job market globe (globe.gl, bloom, arcs, rings, pins)
 ├── tests/              pytest unit tests
 ├── evals/              Eval cases, runner, fake LLMs, recorded postings, results
 ├── Dockerfile, docker-compose.yml

@@ -440,4 +440,22 @@ def job_description(req: JDRequest):
 def spa(path: str):
     if path == "api" or path.startswith("api/"):
         return JSONResponse({"detail": "Not Found"}, status_code=404)
+    asset = _web_file(path)
+    if asset:
+        return FileResponse(asset, media_type=WEB_TYPES[asset.suffix], headers={"Cache-Control": "no-cache"})
     return _index()
+
+
+# Set explicitly: on Windows, mimetypes can map .js to text/plain, and browsers refuse that for modules
+WEB_TYPES = {".js": "text/javascript", ".css": "text/css", ".html": "text/html", ".json": "application/json",
+             ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon"}
+
+
+def _web_file(path):
+    """A file inside web/ (styles.css, app.js, globe.js...), or None. Never anything outside web/."""
+    if not path:
+        return None
+    candidate = (WEB_DIR / path).resolve()
+    if candidate.suffix not in WEB_TYPES or not candidate.is_file() or WEB_DIR not in candidate.parents:
+        return None
+    return candidate
