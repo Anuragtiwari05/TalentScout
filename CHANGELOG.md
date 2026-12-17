@@ -1,5 +1,44 @@
 # Changelog
 
+## Phase 3: cinematic pixel UI with live agent graph
+
+Only `web/index.html` changed; the backend API and NDJSON events are the same. Fonts come from Fontsource and the
+libraries from jsDelivr (GSAP 3.12.5, ScrollTrigger, Lenis 1.1.20). Everything still works if they fail to load,
+just without the smooth scrolling and the stamp animation.
+
+- **Structure:** one file, in sections: tokens, film texture, pixel engine, intro, graph, scan scene, ticker and log,
+  stream client, form, pause scenes, renderers, chat, JD, history and start. It is about 1,700 lines. That is a little
+  over the ~1,600 target, because the blank lines between functions were kept for readability.
+- **Pixel engine:** `Pixel.reveal/dissolve/decode/count/type`. Decision: the canvas cannot take a real screenshot of the
+  DOM, so `reveal` draws the element's layout itself. Single-line text is drawn with `fillText` in the computed font,
+  wrapped text as ink bars, and controls, bars and SVGs as outlines or blocks. Once pixelated, this reads as the element.
+  The overlay is DPR-aware (capped at 2x).
+- **Intro:** shown once per session and skippable with the button, Esc, Enter or a click. It never plays with reduced motion.
+- **Live graph:** an SVG of the real nodes, plus a "grounding" node that lights when `write_brief` finishes, with its
+  verified count shown at the end. Decision: the number of parallel batches isn't sent before they start, so three
+  placeholder batch nodes fan out. More are added as `analyse_batch` steps arrive, and unused ones are removed at
+  `merge_analysis`. The layout is horizontal from 640px and vertical below that.
+- **Ticker:** elapsed time runs on the client. LLM calls, tokens and cost appear when the run ends, because telemetry
+  only arrives in the `done` event.
+- **Scan scene:** while fetching, the cards are anonymous, because the stream sends no postings until `done`. At `done`
+  they replay with real numbers: kept postings use the sample companies' initials, duplicates come from the
+  "Removed N duplicates" run notes, and struck-out cards are `relevance.dropped_other_roles` plus the unrelated-title
+  and other-level drops.
+- **Pauses:** a scene that dims and blurs the page, pixel-reveals the card and dissolves it on Continue. Both pauses,
+  title chips, blank answers as "no preference" and the answered-questions list work as before.
+- **Brief:** sections reveal on scroll with ScrollTrigger and Lenis. The title decodes, the stamp lands with a 2px/120ms
+  shake, the figures count up, the salary strip draws and then drops the median in, the tech bars grow in turn, soft
+  skills get their own quieter list, and findings rows decode. Trend chips come from `stats.trend`, and the grounding
+  badge shows "x/y numbers verified".
+- **Chat drawer and JD modal:** answers type out, citations show as pixel chips that link to the postings, and the
+  grounding line appears under each answer. The JD modal can copy the JD or download it as `.md`.
+- **History:** the last 8 full briefs are saved in localStorage, so clicking one reloads it. Runs that are only in
+  `/api/history` (the server keeps summaries) show a short view and a "run this again" button that fills in the form.
+- **Kept:** validation, auto-continue on `continue` or a dropped connection (up to 4 times), JSON and Markdown
+  downloads, copy summary, and printing (always the light memo, with all sections expanded and fully drawn).
+- **Checks:** 58 tests and 137/137 offline eval checks pass, and `GET /` returns 200 from uvicorn. The page was not
+  opened in a browser, as instructed, so the animations have not been checked by eye.
+
 ## Phase 2: chat with brief, JD generator, evals + CI, MCP server, Docker, rate limits
 
 ### Chat with your brief (`src/chat.py`)

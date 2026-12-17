@@ -1,6 +1,6 @@
 # Eval results
 
-Mode: **offline** (cached postings, fake LLMs). Generated 2026-12-18 01:35 by `python evals/run_evals.py`.
+Mode: **offline** (cached postings, fake LLMs). Generated 2026-12-18 01:47 by `python evals/run_evals.py`.
 
 **Score: 137/137 checks passed (100%); 15/15 cases fully passing.**
 

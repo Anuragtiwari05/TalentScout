@@ -1,458 +1,1096 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="night">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Talent Market Scout</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<meta name="description" content="Evidence-backed hiring briefs from live job postings.">
+<link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/newsreader@5/400-italic.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-sans@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/ibm-plex-mono@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/silkscreen@5/400.css">
+<script>
+  // Theme before first paint, so paper mode never flashes dark
+  document.documentElement.dataset.theme = localStorage.getItem("tms-theme") || "night";
+</script>
 <style>
+/* ====================== 1. Tokens and themes ====================== */
 :root {
-  --paper: #F6F3EC; --ink: #1B1B1B; --muted: #5C5A55; --rule: #D9D4C7; --accent: #1F4D3A;
-  --fav: #2F6B3F; --comp: #9A6A12; --hard: #A23B2A; --warn: #A23B2A; --field: #8A857A;
-  --serif: "Newsreader", Georgia, serif;
-  --sans: "IBM Plex Sans", system-ui, sans-serif;
-  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  --bg: #0B0B0A; --bg2: #121210; --ink: #EDE8DC; --muted: #8C877C; --rule: #26241F; --field: #3A3731;
+  --accent: #7CF29A; --on-accent: #0B0B0A; --fav: #7CF29A; --comp: #F2B84B; --hard: #F26B4B;
+  --serif: "Newsreader", Georgia, serif; --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, monospace; --pixel: "Silkscreen", var(--mono);
+  --ease: cubic-bezier(.2, .8, .2, 1);
 }
+[data-theme="paper"] {
+  --bg: #F6F3EC; --bg2: #FBF9F4; --ink: #1B1B1B; --muted: #5C5A55; --rule: #D9D4C7; --field: #8A857A;
+  --accent: #1F4D3A; --on-accent: #F6F3EC; --fav: #2F6B3F; --comp: #9A6A12; --hard: #A23B2A;
+}
+
+/* ====================== 2. Base ====================== */
 * { box-sizing: border-box; }
-html { background: var(--paper); color: var(--ink); }
-body { margin: 0; font: 400 15px/1.55 var(--sans); }
-.wrap { max-width: 1180px; margin: 0 auto; padding: 0 28px; }
-a { color: var(--accent); text-underline-offset: 2px; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.num, .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+html { background: var(--bg); color: var(--ink); font-variant-numeric: tabular-nums; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+body { margin: 0; font: 400 15px/1.6 var(--sans); overflow-x: hidden; }
+a { color: var(--ink); text-decoration-color: var(--muted); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 0 clamp(16px, 4vw, 36px); }
+.mono, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.px { font-family: var(--pixel); font-size: 10px; letter-spacing: .06em; text-transform: uppercase; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-
-/* Masthead */
-.masthead { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px 32px; flex-wrap: wrap;
-  padding: 30px 0 16px; border-bottom: 1px solid var(--ink); }
-.masthead h1 { margin: 0; font: 500 30px/1.1 var(--serif); letter-spacing: -0.01em; }
-.masthead p { margin: 6px 0 0; color: var(--muted); }
-.masthead time { font: 400 13px var(--mono); color: var(--muted); }
-
-/* Layout */
-.layout { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 56px; padding: 36px 0 96px; }
-.request { position: sticky; top: 24px; align-self: start; }
-.label { margin: 0 0 14px; font: 500 11px/1.2 var(--sans); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
-
-/* Form */
-.field { margin-bottom: 16px; }
-.field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
-input, select { width: 100%; padding: 9px 10px; font: inherit; color: var(--ink); background: #FBF9F4;
-  border: 1px solid var(--field); border-radius: 2px; }
-input[aria-invalid="true"] { border-color: var(--warn); }
-.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.field-error { margin: 5px 0 0; font-size: 13px; color: var(--warn); }
-.check { display: flex; align-items: center; gap: 9px; margin: 2px 0 18px; font-size: 13px; cursor: pointer; }
-.check input { width: auto; min-height: 0; margin: 0; accent-color: var(--accent); }
-button { font: 500 14px var(--sans); border-radius: 2px; cursor: pointer; padding: 10px 16px;
-  transition: background-color .15s, color .15s; }
-.primary { width: 100%; color: var(--paper); background: var(--ink); border: 1px solid var(--ink); }
-.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); }
-.primary:disabled { opacity: .6; cursor: progress; }
-.secondary { color: var(--ink); background: transparent; border: 1px solid var(--ink); }
-.secondary:hover { background: var(--ink); color: var(--paper); }
-
-/* Run log */
-.runlog { margin-top: 36px; padding-top: 18px; border-top: 1px solid var(--rule); }
-.runlog ol { list-style: none; margin: 0; padding: 0; font: 13px/1.45 var(--mono); }
-.runlog li { display: grid; grid-template-columns: 18px 1fr; gap: 6px; padding: 6px 0; border-bottom: 1px dotted var(--rule); }
-.runlog .mark { color: var(--accent); }
-.runlog .stop { color: var(--warn); }
-.runlog .desc { display: block; font: 12.5px/1.4 var(--sans); color: var(--muted); }
-.runlog .idle { color: var(--muted); font-family: var(--sans); font-size: 13px; }
-.dot { display: inline-block; width: 7px; height: 7px; margin-top: 5px; border-radius: 50%; background: var(--accent);
-  animation: pulse 1.2s ease-in-out infinite; }
-.dot.hollow { background: transparent; border: 1.5px solid var(--comp); animation: none; }
-@keyframes pulse { 50% { opacity: .2; } }
-
-/* Memo */
-.memo section { padding: 28px 0; border-top: 1px solid var(--rule); }
-.memo section:first-of-type { border-top: 0; padding-top: 0; }
-.fade { animation: fade .18s ease-out; }
+.label { margin: 0 0 12px; font: 400 10px/1.2 var(--pixel); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+button { font: 500 14px var(--sans); color: var(--ink); background: none; border: 1px solid var(--field); border-radius: 0;
+  padding: 10px 16px; cursor: pointer; transition: background-color .15s, color .15s, border-color .15s; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .55; cursor: progress; }
+.primary { color: var(--on-accent); background: var(--ink); border-color: var(--ink); }
+.primary:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.linkish { padding: 6px 0; border: 0; color: var(--muted); font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.px-pending { opacity: 0; }
+.fade-in { animation: fade .3s ease-out both; }
 @keyframes fade { from { opacity: 0; } }
-.notice { margin: 0 0 22px; padding: 8px 0; font-size: 13px; color: var(--muted); border-top: 1px solid var(--rule);
-  border-bottom: 1px solid var(--rule); }
-.memo-title { margin: 0 0 8px; font: 500 40px/1.1 var(--serif); letter-spacing: -0.015em; }
-.meta { margin: 0; font: 13px var(--mono); color: var(--muted); }
-.outlook { display: flex; align-items: center; gap: 14px 22px; flex-wrap: wrap; margin-bottom: 20px; }
-.stamp { display: inline-block; padding: 7px 12px 6px; border: 1.5px solid currentColor; border-radius: 2px;
-  font: 600 19px/1 var(--sans); letter-spacing: 0.12em; text-transform: uppercase; transform: rotate(-1.5deg); }
+.flick { animation: flick .09s steps(2) 1; }
+@keyframes flick { 0% { opacity: .45; transform: translateY(-1px); } }
+
+/* ====================== 3. Film texture, letterbox, intro ====================== */
+#grain { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 90; opacity: .035; image-rendering: pixelated; }
+.vignette { position: fixed; inset: 0; pointer-events: none; z-index: 89;
+  background: radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0, 0, 0, .55) 100%); }
+.scanlines { position: fixed; inset: 0; pointer-events: none; z-index: 91; opacity: .02;
+  background: repeating-linear-gradient(to bottom, transparent 0 2px, #EDE8DC 2px 3px); }
+[data-theme="paper"] #grain, [data-theme="paper"] .vignette, [data-theme="paper"] .scanlines { display: none; }
+.letterbox { position: fixed; left: 0; right: 0; height: 11vh; background: #000; z-index: 120; transition: transform .7s var(--ease); }
+.letterbox.top { top: 0; } .letterbox.bottom { bottom: 0; }
+.letterbox.open.top { transform: translateY(-100%); } .letterbox.open.bottom { transform: translateY(100%); }
+#intro { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; background: #0B0B0A; color: #EDE8DC;
+  transition: opacity .6s ease; }
+#intro.gone { opacity: 0; pointer-events: none; }
+#intro canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.intro-copy { position: relative; text-align: center; padding: 0 20px; }
+.intro-title { margin: 0; font: 400 clamp(22px, 5.4vw, 60px)/1.1 var(--pixel); letter-spacing: .04em; }
+.intro-tag { min-height: 1.6em; margin: 18px 0 0; font: italic 400 clamp(16px, 2.4vw, 22px) var(--serif); color: #8C877C; }
+.caret::after { content: "_"; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.skip { position: absolute; right: 24px; bottom: calc(11vh + 18px); z-index: 2; color: #8C877C; border-color: #26241F;
+  font: 400 10px var(--pixel); letter-spacing: .08em; text-transform: uppercase; }
+
+/* ====================== 4. Masthead and layout ====================== */
+.masthead { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+  padding: 26px 0 16px; border-bottom: 1px solid var(--rule); }
+.masthead h1 { margin: 4px 0 0; font: 500 clamp(26px, 4vw, 38px)/1.05 var(--serif); letter-spacing: -.01em; }
+.masthead p { margin: 6px 0 0; color: var(--muted); }
+.masthead .tools { display: flex; align-items: center; gap: 14px; }
+.masthead time { font: 12px var(--mono); color: var(--muted); }
+.theme-btn { padding: 6px 10px; font: 400 10px var(--pixel); letter-spacing: .08em; text-transform: uppercase; }
+.layout { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: clamp(28px, 4vw, 56px); padding: 32px 0 48px; }
+
+/* ====================== 5. Request form ====================== */
+.request { align-self: start; position: sticky; top: 20px; }
+.field { margin-bottom: 14px; }
+.field label { display: block; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
+input, select { width: 100%; padding: 10px 11px; font: inherit; color: var(--ink); background: var(--bg2);
+  border: 1px solid var(--field); border-radius: 0; }
+input:focus, select:focus { border-color: var(--accent); }
+input[aria-invalid="true"] { border-color: var(--hard); }
+.row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.field-error { margin: 5px 0 0; font-size: 13px; color: var(--hard); }
+.check { display: flex; align-items: center; gap: 9px; margin: 4px 0 18px; font-size: 13px; cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.request .primary { width: 100%; }
+
+/* ====================== 6. Stage: live graph, ticker, scan, run log ====================== */
+.stage { min-width: 0; border: 1px solid var(--rule); background: var(--bg2); }
+.stage-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; border-bottom: 1px solid var(--rule); }
+.stage-head h2 { margin: 0; font: 500 18px var(--serif); }
+.stage-head p { margin: 0; font-size: 13px; color: var(--muted); }
+.graph-wrap { padding: 10px 8px 0; }
+#graph { display: block; width: 100%; height: auto; overflow: visible; }
+.g-edge { fill: none; stroke: var(--rule); stroke-width: 1.5; }
+.g-edge.walked { stroke: var(--muted); stroke-opacity: .55; }
+.g-edge.hot { stroke: var(--accent); }
+.g-node rect { fill: var(--bg2); stroke: var(--muted); stroke-width: 1.5; }
+.g-node text { font: 11px var(--mono); fill: var(--muted); }
+.g-node.run rect, .g-node.done rect { fill: var(--accent); stroke: var(--accent); }
+.g-node.run rect { animation: nodepulse .9s steps(2) infinite; }
+.g-node.pause rect { fill: var(--comp); stroke: var(--comp); animation: nodepulse 1.2s steps(2) infinite; }
+.g-node.fail rect { fill: var(--hard); stroke: var(--hard); }
+.g-node.run text, .g-node.done text, .g-node.pause text { fill: var(--ink); }
+.g-node .note { font: 9.5px var(--pixel); fill: var(--comp); }
+@keyframes nodepulse { 50% { opacity: .35; } }
+.g-packet { fill: var(--accent); }
+.stage-body { display: grid; grid-template-columns: minmax(0, 1fr) 260px; border-top: 1px solid var(--rule); }
+#scan { display: block; width: 100%; height: 132px; border-right: 1px solid var(--rule); }
+.scan-caption { margin: 0; padding: 6px 12px 10px; font: 12px var(--mono); color: var(--muted); border-right: 1px solid var(--rule); min-height: 2.4em; }
+.side { padding: 10px 14px; min-width: 0; }
+.ticker { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0 0 10px; font: 12px var(--mono); }
+.ticker dt { font: 9.5px/1.9 var(--pixel); letter-spacing: .06em; color: var(--muted); }
+.ticker dd { margin: 0; text-align: right; }
+.runlog summary { cursor: pointer; font: 400 10px var(--pixel); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); padding: 4px 0; }
+.runlog ol { list-style: none; margin: 6px 0 0; padding: 0; max-height: 220px; overflow: auto; font: 12px/1.4 var(--mono); }
+.runlog li { display: grid; grid-template-columns: 16px 1fr; gap: 6px; padding: 4px 0; border-bottom: 1px dotted var(--rule); }
+.runlog .desc { display: block; font: 12px/1.35 var(--sans); color: var(--muted); }
+.runlog .ok { color: var(--accent); } .runlog .stop { color: var(--hard); } .runlog .wait { color: var(--comp); }
+
+/* ====================== 7. Pause scene ====================== */
+#scene { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; }
+#scene[hidden] { display: none; }
+.scene-backdrop { position: absolute; inset: 0; background: rgba(11, 11, 10, .74); backdrop-filter: blur(3px); }
+[data-theme="paper"] .scene-backdrop { background: rgba(246, 243, 236, .78); }
+.scene-card { position: relative; width: min(560px, 100%); max-height: 88vh; overflow: auto; padding: 26px clamp(18px, 4vw, 30px);
+  background: var(--bg); border: 1px solid var(--field); }
+.scene-card h2 { margin: 0 0 16px; font: 500 clamp(22px, 4vw, 28px)/1.2 var(--serif); }
+.hint { margin: -2px 0 16px; font-size: 13px; color: var(--muted); }
+.qa { margin: 0 0 18px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.qa dt { color: var(--muted); font-size: 13px; } .qa dd { margin: 2px 0 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 2px 2px 10px; font: 13px var(--mono);
+  background: var(--bg2); border: 1px solid var(--field); }
+.chip button { min-width: 32px; min-height: 30px; padding: 0 6px; border: 0; font: 15px/1 var(--mono); color: var(--muted); }
+.chip button:hover { color: var(--hard); }
+.chip-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.plan-place { margin: 0; padding: 10px 0; font: 14px var(--mono); }
+
+/* ====================== 8. Brief ====================== */
+.brief { max-width: 1000px; margin: 0 auto; padding: 8px 0 40px; }
+.brief[hidden] { display: none; }
+.brief section { padding: clamp(26px, 5vw, 44px) 0; border-top: 1px solid var(--rule); }
+.notice { display: inline-block; margin: 0 0 18px; padding: 5px 8px; font: 10px var(--pixel); letter-spacing: .06em;
+  text-transform: uppercase; color: var(--comp); border: 1px solid var(--comp); }
+.b-title { margin: 0 0 8px; font: 500 clamp(30px, 6vw, 56px)/1.04 var(--serif); letter-spacing: -.02em; }
+.meta { margin: 0; font: 12.5px var(--mono); color: var(--muted); }
+.badges { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 0; }
+.badge { padding: 5px 8px 4px; font: 10px var(--pixel); letter-spacing: .06em; text-transform: uppercase; border: 1px solid var(--field); }
+.badge.good { color: var(--accent); border-color: var(--accent); } .badge.warn { color: var(--comp); border-color: var(--comp); }
+.badge.up { color: var(--fav); } .badge.down { color: var(--hard); }
+.outlook { display: flex; align-items: center; gap: 16px 26px; flex-wrap: wrap; margin-bottom: 22px; }
+.stamp { display: inline-block; padding: 10px 14px 8px; border: 2px solid currentColor; font: 400 clamp(16px, 2.6vw, 22px)/1 var(--pixel);
+  letter-spacing: .06em; text-transform: uppercase; transform: rotate(-1.5deg); }
 .stamp.fav { color: var(--fav); } .stamp.comp { color: var(--comp); } .stamp.hard { color: var(--hard); }
 .outlook p { flex: 1 1 260px; margin: 0; color: var(--muted); }
-.summary { max-width: 64ch; margin: 0 0 26px; font: 400 20px/1.5 var(--serif); }
-.figures { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--ink); }
-.fig { padding: 14px 16px 4px 0; }
+.summary { max-width: 62ch; margin: 0 0 28px; font: 400 clamp(18px, 2.4vw, 23px)/1.5 var(--serif); }
+.figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--ink); }
+.fig { padding: 14px 16px 4px 0; min-width: 0; }
 .fig + .fig { padding-left: 16px; border-left: 1px solid var(--rule); }
-.fig-value { display: block; font: 500 22px/1.2 var(--mono); font-variant-numeric: tabular-nums; }
+.fig-value { display: block; font: 500 clamp(18px, 2.6vw, 26px)/1.2 var(--mono); overflow-wrap: anywhere; }
 .fig-label { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
-h3 { margin: 0 0 14px; font: 500 22px/1.25 var(--serif); }
+.brief h3 { margin: 0 0 16px; font: 500 clamp(20px, 3vw, 26px)/1.2 var(--serif); }
 .note { margin: 12px 0 0; font-size: 13px; color: var(--muted); max-width: 70ch; }
-
-/* Compensation strip */
-.strip { position: relative; margin: 34px 0 30px; }
+.strip { position: relative; margin: 38px 0 34px; }
 .strip svg { display: block; width: 100%; height: 40px; overflow: visible; }
-.strip span { position: absolute; font: 12px var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.strip .med { top: -24px; transform: translateX(-50%); color: var(--accent); font-weight: 500; }
+.strip .draw { stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset .8s var(--ease); }
+.strip.drawn .draw { stroke-dashoffset: 0; }
+.strip .band { opacity: 0; transition: opacity .4s .6s; } .strip.drawn .band { opacity: 1; }
+.strip .tick { opacity: 0; transform: translateY(-14px); transition: transform .35s .85s cubic-bezier(.3, 1.6, .5, 1), opacity .2s .85s; }
+.strip.drawn .tick { opacity: 1; transform: none; }
+.strip span { position: absolute; font: 12px var(--mono); white-space: nowrap; }
+.strip .med { top: -26px; transform: translateX(-50%); color: var(--accent); }
 .strip .lo { top: 46px; transform: translateX(-100%); padding-right: 4px; color: var(--muted); }
 .strip .hi { top: 46px; padding-left: 4px; color: var(--muted); }
-
-/* Skills */
+.strip-legend { display: none; margin: 0; font: 12px var(--mono); color: var(--muted); }
 .bars { list-style: none; margin: 0; padding: 0; }
-.bars li { display: grid; grid-template-columns: 170px 1fr 104px; gap: 14px; align-items: center; padding: 5px 0; font-size: 14px; }
-.track { height: 6px; border-bottom: 1px solid var(--rule); }
-.fill { height: 6px; background: var(--accent); }
-.bar-num { font: 13px var(--mono); font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
-
-/* Demand */
-.cols { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; }
+.bars li { display: grid; grid-template-columns: 170px minmax(0, 1fr) 96px; gap: 14px; align-items: center; padding: 5px 0; font-size: 14px; }
+.track { height: 8px; background: var(--rule); }
+.fill { display: block; height: 8px; background: var(--accent); transform: scaleX(0); transform-origin: left;
+  transition: transform .55s var(--ease) var(--d, 0s); }
+.bars.grown .fill { transform: scaleX(var(--w)); }
+.bar-num { font: 12.5px var(--mono); text-align: right; color: var(--muted); }
+.soft { margin: 24px 0 0; }
+.soft ul { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; padding: 0; list-style: none; font: 13px var(--mono); color: var(--muted); }
+.cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 40px; }
 .ranked { margin: 0; padding: 0; list-style: none; counter-reset: rank; }
 .ranked li { display: flex; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--rule); counter-increment: rank; }
 .ranked li::before { content: counter(rank, decimal-leading-zero); font: 12px/1.9 var(--mono); color: var(--muted); }
 .ranked .name { flex: 1; }
 dl.facts { margin: 0; }
 dl.facts div { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--rule); }
-dl.facts dt { color: var(--muted); }
-dl.facts dd { margin: 0; text-align: right; }
-
-/* Insights */
+dl.facts dt { color: var(--muted); } dl.facts dd { margin: 0; text-align: right; }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th { padding: 0 14px 8px 0; text-align: left; font: 500 11px var(--sans); letter-spacing: .12em; text-transform: uppercase;
+th { padding: 0 14px 8px 0; text-align: left; font: 400 9.5px var(--pixel); letter-spacing: .08em; text-transform: uppercase;
   color: var(--muted); border-bottom: 1px solid var(--ink); }
 td { padding: 11px 14px 11px 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
 td.n, th.n { text-align: right; padding-right: 0; }
 .conf { white-space: nowrap; font-size: 13px; }
-.conf::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 6px; border-radius: 50%;
-  vertical-align: 1px; background: var(--muted); }
+.conf::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 6px; vertical-align: 0; background: var(--muted); }
 .conf.high::before { background: var(--accent); } .conf.medium::before { background: var(--comp); }
-
-/* Recommendations, evidence, notes */
 dl.rec { display: grid; grid-template-columns: 170px 1fr; gap: 10px 20px; margin: 0; }
-dl.rec dt { color: var(--muted); }
-dl.rec dd { margin: 0; }
-details summary { cursor: pointer; font-weight: 500; }
+dl.rec dt { color: var(--muted); } dl.rec dd { margin: 0; }
+details > summary { cursor: pointer; font-weight: 500; }
 .postings { margin: 14px 0 0; padding-left: 22px; font-size: 14px; }
-.postings li { padding: 5px 0; }
-.postings .sep { color: var(--muted); }
-.notes ul { margin: 6px 0 14px; padding-left: 18px; }
-.warn { color: var(--warn); font-size: 13.5px; }
-.actions { display: flex; gap: 10px; flex-wrap: wrap; padding-top: 28px; border-top: 1px solid var(--ink); }
+.postings li { padding: 5px 0; overflow-wrap: anywhere; }
+.sep { color: var(--muted); }
+.notes ul { margin: 6px 0 14px; padding-left: 18px; color: var(--muted); font-size: 14px; }
+.warn-text { color: var(--hard); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 24px; border-top: 1px solid var(--ink); }
+.actions .primary { margin-left: auto; }
+.telemetry { display: flex; flex-wrap: wrap; gap: 6px 22px; margin-top: 18px; padding: 12px 0; border-top: 1px dotted var(--rule);
+  font: 12px var(--mono); color: var(--muted); }
+.telemetry b { font: 9.5px var(--pixel); letter-spacing: .06em; font-weight: 400; margin-right: 6px; }
+.empty-state { padding: 18px 16px 20px; color: var(--muted); font-size: 14px; }
 
-/* Pause, loading, empty, error */
-.pause { padding: 0 0 28px; }
-.pause h2 { margin: 0 0 18px; font: 500 28px/1.2 var(--serif); }
-.pause form { max-width: 520px; }
-.pause .primary { width: auto; }
-.qa { margin: 0 0 22px; padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
-.qa dt { color: var(--muted); font-size: 13px; }
-.qa dd { margin: 2px 0 12px; }
-.hint { margin: -4px 0 16px; font-size: 13px; color: var(--muted); }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 10px; padding: 0; list-style: none; }
-.chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; font-size: 14px;
-  background: #FBF9F4; border: 1px solid var(--field); border-radius: 2px; }
-.chip button { padding: 0 6px; font: 15px/1 var(--mono); color: var(--muted); background: none; border: 0; }
-.chip button:hover { color: var(--warn); }
-.chip-add { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
-.plan-place { margin: 0; padding: 9px 0; font: 14px var(--mono); }
-.drafting { margin: 6px 0 0; font: italic 400 22px var(--serif); color: var(--muted); }
-.skel { height: 10px; margin: 12px 0; background: #E7E2D6; border-radius: 2px; }
-.skel.title { height: 28px; width: 55%; margin-bottom: 18px; }
-.empty-copy { max-width: 56ch; margin: 22px 0 28px; color: var(--muted); }
-.error-state p { max-width: 64ch; }
+/* ====================== 9. Chat drawer, JD modal, history ====================== */
+#drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 80; width: min(440px, 100vw); display: flex; flex-direction: column;
+  background: var(--bg); border-left: 1px solid var(--field); transform: translateX(100%); visibility: hidden;
+  transition: transform .45s var(--ease), visibility 0s .45s; }
+#drawer.open { transform: none; visibility: visible; transition: transform .45s var(--ease); }
+.drawer-head { display: flex; justify-content: space-between; align-items: center; padding: 16px 18px; border-bottom: 1px solid var(--rule); }
+.drawer-head h2 { margin: 0; font: 500 22px var(--serif); }
+.messages { flex: 1; overflow: auto; padding: 16px 18px; }
+.msg { margin: 0 0 18px; }
+.msg.q { font: italic 16px var(--serif); color: var(--muted); }
+.msg.a p { margin: 0 0 8px; white-space: pre-wrap; }
+.cites { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; padding: 0; list-style: none; }
+.cite { display: inline-block; padding: 4px 7px 3px; font: 9.5px var(--pixel); letter-spacing: .04em; text-transform: uppercase;
+  border: 1px solid var(--accent); color: var(--accent); text-decoration: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cite:hover { background: var(--accent); color: var(--on-accent); }
+.msg .g { font: 11px var(--mono); color: var(--muted); }
+.drawer-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 14px 18px; border-top: 1px solid var(--rule); }
+dialog { width: min(760px, calc(100vw - 24px)); max-height: 88vh; padding: 0; color: var(--ink); background: var(--bg); border: 1px solid var(--field); }
+dialog::backdrop { background: rgba(11, 11, 10, .74); }
+.modal-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 14px 20px; border-bottom: 1px solid var(--rule);
+  position: sticky; top: 0; background: var(--bg); }
+.modal-head h2 { margin: 0; font: 500 20px var(--serif); }
+.modal-body { padding: 18px 22px 26px; }
+.modal-body h3 { font: 500 26px var(--serif); margin: 0 0 10px; } .modal-body h4 { font: 400 10px var(--pixel); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 20px 0 8px; }
+.modal-body p { margin: 0 0 6px; } .modal-body ul { margin: 0; padding-left: 20px; }
+.modal-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.history { padding: 28px 0 60px; border-top: 1px solid var(--rule); }
+.history[hidden] { display: none; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
+.run-card { display: grid; grid-template-columns: 6px 1fr; gap: 10px; padding: 10px 12px 10px 0; text-align: left;
+  background: var(--bg2); border: 1px solid var(--rule); }
+.run-card:hover { border-color: var(--muted); }
+.run-card .bar { align-self: stretch; background: repeating-linear-gradient(to bottom, var(--c) 0 4px, transparent 4px 6px); }
+.run-card strong { display: block; font: 500 16px/1.2 var(--serif); }
+.run-card span { display: block; font: 11.5px var(--mono); color: var(--muted); }
 
-/* Run log toggle and salary legend only appear on small screens */
-.log-toggle, .strip-legend { display: none; }
-
-@media (max-width: 860px) {
-  .wrap { padding: 0 clamp(16px, 4vw, 28px); }
-  .masthead { padding: clamp(18px, 5vw, 30px) 0 14px; }
-  .masthead h1 { font-size: clamp(24px, 6vw, 30px); }
-  .layout { grid-template-columns: 1fr; gap: clamp(28px, 6vw, 44px); padding: clamp(20px, 5vw, 36px) 0 64px; }
+/* ====================== 10. Responsive, reduced motion, print ====================== */
+@media (max-width: 980px) {
+  .layout { grid-template-columns: 1fr; }
   .request { position: static; }
-  .memo { min-width: 0; overflow-wrap: anywhere; }
-  .memo-title { font-size: clamp(26px, 7vw, 34px); }
-  .summary { font-size: clamp(17px, 4.6vw, 20px); }
-  h3 { font-size: clamp(19px, 5vw, 22px); }
-  .pause h2 { font-size: clamp(22px, 6vw, 28px); }
-  .memo section { padding: clamp(20px, 5vw, 28px) 0; }
-
-  /* Bigger touch targets; 16px inputs stop iOS from zooming in */
+  .stage-body { grid-template-columns: 1fr; }
+  #scan, .scan-caption { border-right: 0; }
+  .side { border-top: 1px solid var(--rule); }
+}
+@media (max-width: 700px) {
   input, select { min-height: 44px; font-size: 16px; }
   button { min-height: 44px; }
-  .pause .primary { width: 100%; }
-  .check { min-height: 44px; font-size: 14px; }
-  .check input { width: 20px; height: 20px; }
-  .chip { padding: 0 0 0 12px; }
-  .chip button { min-width: 44px; min-height: 44px; font-size: 18px; }
-  .chip-add { grid-template-columns: minmax(0, 1fr) auto; }
-  .pause form, .request form { min-width: 0; }
-  .row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-  .pause .row .field label { overflow-wrap: anywhere; }
-
-  /* Run log becomes a one-line toggle above the memo (moved there by script) */
-  .runlog { margin: 0 0 24px; padding: 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
-  .runlog .log-heading { display: none; }
-  .log-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 0; text-align: left;
-    color: var(--ink); background: none; border: 0; font: 500 13px var(--sans); }
-  .log-toggle .now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-    color: var(--muted); font-weight: 400; }
-  .log-toggle .chev { font-family: var(--mono); transition: transform .15s; }
-  .log-toggle[aria-expanded="true"] .chev { transform: rotate(90deg); }
-  .runlog.collapsed ol { display: none; }
-  .runlog ol { padding-bottom: 8px; }
-
-  .outlook { flex-direction: column; align-items: flex-start; }
-  .outlook p { flex: none; }
   .figures { grid-template-columns: 1fr 1fr; }
   .fig:nth-child(3) { padding-left: 0; border-left: 0; }
   .fig:nth-child(n+3) { border-top: 1px solid var(--rule); }
-  .fig-value { font-size: clamp(17px, 4.8vw, 22px); }
   .cols { grid-template-columns: 1fr; gap: 28px; }
-  .bars li { grid-template-columns: 110px 1fr 86px; gap: 10px; }
-  dl.rec { grid-template-columns: 1fr; gap: 2px; }
-  dl.rec dd { margin-bottom: 10px; }
-  details summary { padding: 10px 0; }
-  .postings li { padding: 4px 0; overflow-wrap: anywhere; }
-  .postings a { display: inline-block; padding: 6px 0; }
-}
-
-/* Findings table: one stacked block per row */
-@media (max-width: 600px) {
+  .bars li { grid-template-columns: minmax(0, 8em) minmax(30px, 1fr) auto; gap: 8px; font-size: 13.5px; }
+  dl.rec { grid-template-columns: 1fr; gap: 2px; } dl.rec dd { margin-bottom: 10px; }
+  .outlook { flex-direction: column; align-items: flex-start; }
+  .actions .primary { margin-left: 0; }
   .table-wrap { overflow-x: visible; }
   table, tbody, tr, td { display: block; width: 100%; }
   thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
   tr { padding: 12px 0; border-bottom: 1px solid var(--rule); }
-  tbody tr:first-child { border-top: 1px solid var(--ink); }
   td { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px; padding: 3px 0; border: 0; text-align: left; }
   td.n { text-align: left; }
-  td::before { content: attr(data-label); font: 500 11px/1.9 var(--sans); letter-spacing: .1em; text-transform: uppercase;
-    color: var(--muted); }
+  td::before { content: attr(data-label); font: 9.5px/2 var(--pixel); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 }
-
-@media (max-width: 480px) {
-  .bars li { grid-template-columns: minmax(0, 8.5em) minmax(32px, 1fr) auto; gap: 8px; font-size: 13.5px; }
-  .bar-num { white-space: nowrap; font-size: 12px; }
-  .actions { flex-direction: column; }
-  .actions button { width: 100%; }
-  .stamp { font-size: 17px; }
-}
-
-/* Too narrow for labels under the strip: list the figures as text instead */
-@media (max-width: 380px) {
-  .strip { margin-bottom: 14px; }
+@media (max-width: 400px) {
   .strip .lo, .strip .hi { display: none; }
-  .strip-legend { display: block; margin: 0; font-size: 12px; color: var(--muted); }
+  .strip-legend { display: block; }
+  .actions { flex-direction: column; } .actions button { width: 100%; }
 }
-
-@media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
+  .fade-in { animation: fade .25s ease-out both !important; }
+}
 @media print {
-  html, body { background: #fff; }
-  .request, .actions, .pause, .runlog { display: none !important; }
-  .layout { display: block; padding: 20px 0; }
-  .memo section { break-inside: avoid; }
-  a { color: inherit; text-decoration: none; }
+  :root, [data-theme] { --bg: #fff; --bg2: #fff; --ink: #1B1B1B; --muted: #5C5A55; --rule: #D9D4C7; --accent: #1F4D3A; --fav: #2F6B3F; --comp: #9A6A12; --hard: #A23B2A; }
+  #grain, .vignette, .scanlines, .letterbox, #intro, .request, .stage, #scene, #drawer, dialog, .history, .actions, .theme-btn, canvas.px-overlay { display: none !important; }
+  .layout { display: block; padding: 0; }
+  .brief { max-width: none; } .brief section { break-inside: avoid; padding: 18px 0; }
+  .px-pending { opacity: 1 !important; } .fill { transform: scaleX(var(--w)) !important; }
+  .strip .draw { stroke-dashoffset: 0 !important; } .strip .band, .strip .tick { opacity: 1 !important; transform: none !important; }
+  a { text-decoration: none; }
 }
 </style>
 </head>
 <body>
+<canvas id="grain" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+<div class="scanlines" aria-hidden="true"></div>
+<div class="letterbox top open" aria-hidden="true"></div>
+<div class="letterbox bottom open" aria-hidden="true"></div>
+
+<div id="intro" hidden aria-hidden="true">
+  <canvas id="starfield"></canvas>
+  <div class="intro-copy">
+    <h2 class="intro-title" id="intro-title">TALENT MARKET SCOUT</h2>
+    <p class="intro-tag" id="intro-tag"></p>
+  </div>
+  <button type="button" class="skip" id="skip-intro">Skip intro</button>
+</div>
+
 <div class="wrap">
   <header class="masthead">
     <div>
+      <p class="label">Hiring intelligence · live postings</p>
       <h1>Talent Market Scout</h1>
-      <p>Evidence-backed hiring briefs from live job postings</p>
+      <p>Evidence-backed hiring briefs, every number traced to a posting.</p>
     </div>
-    <time id="today"></time>
+    <div class="tools">
+      <time id="today"></time>
+      <button type="button" class="theme-btn" id="theme-btn" aria-pressed="false">Paper mode</button>
+    </div>
   </header>
 
   <main class="layout">
-    <aside class="request" aria-label="Request">
-      <p class="label">Request</p>
+    <aside class="request" id="request" aria-label="Request">
+      <p class="label">01 · Request</p>
       <form id="request-form" novalidate>
         <div class="field">
           <label for="role">Role</label>
-          <input id="role" name="role" autocomplete="off" placeholder="e.g. Data analyst" aria-describedby="role-error">
-          <p class="field-error" id="role-error" hidden>Enter the role you are hiring for.</p>
+          <input id="role" name="role" autocomplete="off" maxlength="80" placeholder="e.g. Data analyst" aria-describedby="role-error">
+          <p class="field-error" id="role-error" hidden></p>
         </div>
         <div class="field">
           <label for="location">Location</label>
-          <input id="location" name="location" autocomplete="off" placeholder="e.g. Bangalore" aria-describedby="location-error">
-          <p class="field-error" id="location-error" hidden>Enter a city or region.</p>
+          <input id="location" name="location" autocomplete="off" maxlength="80" placeholder="e.g. Bangalore" aria-describedby="location-error">
+          <p class="field-error" id="location-error" hidden></p>
         </div>
         <div class="row">
           <div class="field">
             <label for="seniority">Seniority</label>
-            <select id="seniority" name="seniority">
-              <option value="">Any</option><option value="junior">Junior</option><option value="mid">Mid</option>
-              <option value="senior">Senior</option><option value="lead">Lead</option>
-            </select>
+            <select id="seniority"><option value="">Any</option><option value="junior">Junior</option><option value="mid">Mid</option>
+              <option value="senior">Senior</option><option value="lead">Lead</option></select>
           </div>
           <div class="field">
             <label for="remote">Work mode</label>
-            <select id="remote" name="remote">
-              <option value="">Any</option><option value="remote">Remote</option>
-              <option value="hybrid">Hybrid</option><option value="on-site">On-site</option>
-            </select>
+            <select id="remote"><option value="">Any</option><option value="remote">Remote</option>
+              <option value="hybrid">Hybrid</option><option value="on-site">On-site</option></select>
           </div>
         </div>
         <div class="field">
           <label for="currency">Currency</label>
-          <select id="currency" name="currency">
-            <option value="">Auto (saved or local)</option><option>INR</option><option>USD</option><option>GBP</option>
-          </select>
+          <select id="currency"><option value="">Auto (saved or local)</option><option>INR</option><option>USD</option><option>GBP</option><option>EUR</option></select>
         </div>
         <label class="check"><input type="checkbox" id="approve-plan"> Review search plan before fetching</label>
         <button class="primary" type="submit" id="submit">Scout the market</button>
       </form>
-
-      <div class="runlog" id="runlog">
-        <p class="label log-heading" id="log-label">Run log</p>
-        <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false" aria-controls="log">
-          <span>Run log <span id="log-count" class="num">(0 steps)</span></span>
-          <span class="now" id="log-now"></span>
-          <span class="chev" aria-hidden="true">▸</span>
-        </button>
-        <ol id="log" aria-live="polite" aria-labelledby="log-label">
-          <li><span></span><span class="idle">No run yet.</span></li>
-        </ol>
-      </div>
     </aside>
 
-    <div class="memo" id="memo" aria-label="Memo">
-      <div id="pause" aria-live="polite"></div>
-      <div id="content"></div>
-    </div>
+    <section class="stage" id="stage" aria-labelledby="stage-title">
+      <div class="stage-head">
+        <h2 id="stage-title">The agent, live</h2>
+        <p id="stage-caption">Each node lights up as the run reaches it.</p>
+      </div>
+      <div class="graph-wrap"><svg id="graph" role="img" aria-label="Agent graph: intake, check clarity, ask user, plan search, approve plan, fetch postings, broaden, analyse batches in parallel, merge analysis, write brief, grounding check."></svg></div>
+      <div class="stage-body">
+        <div>
+          <canvas id="scan" aria-hidden="true"></canvas>
+          <p class="scan-caption" id="scan-caption" aria-live="polite">No run yet.</p>
+        </div>
+        <div class="side">
+          <dl class="ticker" aria-label="Run telemetry">
+            <dt>Elapsed</dt><dd id="t-elapsed">00:00.0</dd>
+            <dt>Steps</dt><dd id="t-steps">0</dd>
+            <dt>LLM calls</dt><dd id="t-llm">—</dd>
+            <dt>Tokens</dt><dd id="t-tokens">—</dd>
+            <dt>Est. cost</dt><dd id="t-cost">—</dd>
+          </dl>
+          <details class="runlog" id="runlog" open>
+            <summary>Run log <span id="log-count">(0)</span></summary>
+            <ol id="log" aria-live="polite"><li><span></span><span class="desc">No run yet.</span></li></ol>
+          </details>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <article class="brief" id="brief" hidden aria-label="Market brief"></article>
+
+  <section class="history" id="history" hidden aria-labelledby="history-title">
+    <p class="label" id="history-title">Recent runs</p>
+    <div class="cards" id="history-cards"></div>
+  </section>
 </div>
 
+<div id="scene" hidden>
+  <div class="scene-backdrop"></div>
+  <div class="scene-card" id="scene-card" role="dialog" aria-modal="true" aria-labelledby="scene-title" aria-live="polite"></div>
+</div>
+
+<aside id="drawer" aria-labelledby="drawer-title" aria-hidden="true">
+  <div class="drawer-head">
+    <h2 id="drawer-title">Ask the market</h2>
+    <button type="button" id="drawer-close" aria-label="Close">Close</button>
+  </div>
+  <div class="messages" id="messages" aria-live="polite">
+    <p class="note">Questions are answered only from this run's postings and figures, with the postings cited.</p>
+  </div>
+  <form class="drawer-form" id="chat-form">
+    <label for="question" class="sr-only">Your question</label>
+    <input id="question" autocomplete="off" maxlength="500" placeholder="e.g. Which companies state pay?">
+    <button class="primary" type="submit">Ask</button>
+  </form>
+</aside>
+
+<dialog id="jd-modal" aria-labelledby="jd-title">
+  <div class="modal-head">
+    <h2 id="jd-title">Job description</h2>
+    <div class="modal-actions">
+      <button type="button" id="jd-copy">Copy</button>
+      <button type="button" id="jd-download">Download .md</button>
+      <button type="button" id="jd-close">Close</button>
+    </div>
+  </div>
+  <div class="modal-body" id="jd-body"></div>
+</dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.20/dist/lenis.min.js"></script>
 <script>
-const $ = (sel) => document.querySelector(sel);
-const form = $("#request-form"), logList = $("#log"), pauseBox = $("#pause"), content = $("#content");
-const runLog = $("#runlog"), logToggle = $("#log-toggle");
-const mobile = matchMedia("(max-width: 860px)");
-const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
-
-const STEP_LABELS = {
-  intake: "Reading the request",
-  check_clarity: "Checking the request is specific",
-  ask_user: "Recording your answers",
-  plan_search: "Planning the search",
-  approve_plan: "Search plan confirmed",
-  fetch_postings: "Fetching postings",
-  analyse: "Analysing postings",
-  analyse_batch: "Analysed a batch of postings",
-  merge_analysis: "Computing the numbers",
-  write_brief: "Drafting the brief",
-  finish: "Saving the run",
+"use strict";
+/* ====================== 0. Setup and helpers ====================== */
+const $ = (s, root = document) => root.querySelector(s);
+const $$ = (s, root = document) => [...root.querySelectorAll(s)];
+const G = window.gsap || null;
+if (G && window.ScrollTrigger) G.registerPlugin(ScrollTrigger);
+const reduceMQ = matchMedia("(prefers-reduced-motion: reduce)");
+const motion = {
+  get full() { return !reduceMQ.matches; },
+  // Grain, starfield and falling cards: off for reduced motion, small screens, data saver and weak devices
+  get heavy() {
+    return !reduceMQ.matches && innerWidth > 480 && !navigator.connection?.saveData && (navigator.hardwareConcurrency || 8) > 2;
+  },
 };
-// Best guess at the node that runs next, shown as the in-progress row
-const NEXT_STEP = {
-  intake: "check_clarity", check_clarity: "plan_search", ask_user: "check_clarity", plan_search: "approve_plan",
-  approve_plan: "fetch_postings", fetch_postings: "analyse", broaden: "fetch_postings", analyse: "analyse_batch",
-  analyse_batch: "merge_analysis", merge_analysis: "write_brief", write_brief: "finish",
-};
-const OUTLOOK_CLASS = { "Favourable": "fav", "Competitive": "comp", "Hard to fill": "hard" };
-
-let threadId = null, lastRequest = null, answered = [], broadenCount = 0, result = null;
-
-// Random id kept in this browser, so saved preferences (currency, seniority) follow the user between runs
-const userId = localStorage.getItem("tms-user-id") || (crypto.randomUUID?.() || String(Math.random()).slice(2));
-localStorage.setItem("tms-user-id", userId);
-
+const OUTLOOK = { "Favourable": "fav", "Competitive": "comp", "Hard to fill": "hard" };
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const safeUrl = (u) => (/^https?:\/\//i.test(u || "") ? u : null);
 const pct = (part, whole) => (whole ? Math.round((part / whole) * 100) + "%" : "—");
-const fmtDate = (iso) => new Date(iso + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+const money = (v, cur) => (v == null ? "—" : new Intl.NumberFormat(cur === "INR" ? "en-IN" : "en-GB", { maximumFractionDigits: 0 }).format(v));
+const fmtDate = (iso) => new Date(String(iso).slice(0, 10) + "T00:00:00").toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const slug = (s) => String(s).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const cssVar = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const userId = localStorage.getItem("tms-user-id") || (crypto.randomUUID?.() || String(Math.random()).slice(2));
+localStorage.setItem("tms-user-id", userId);
 
-function money(value, currency) {
-  if (value == null) return "—";
-  const locale = currency === "INR" ? "en-IN" : "en-GB";
-  return new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(value);
-}
+let threadId = null, lastRequest = null, answered = [], result = null, running = false;
 
-function scrollToEl(el) {
-  el?.scrollIntoView({ behavior: reducedMotion.matches ? "auto" : "smooth", block: "start" });
-}
-
-/* ---------- Run log ---------- */
-
-// On small screens the log sits above the memo as a collapsed toggle; on desktop it stays under the form
-function placeRunLog() {
-  if (mobile.matches) {
-    $("#memo").insertBefore(runLog, content);
-    setLogExpanded(false);
-  } else {
-    $(".request").appendChild(runLog);
-    setLogExpanded(true);
+/* ====================== 1. Film texture and theme ====================== */
+const Film = (() => {
+  const cv = $("#grain"), ctx = cv.getContext("2d");
+  let frames = [], i = 0, last = 0, raf = 0;
+  function build() {
+    cv.width = Math.ceil(innerWidth / 2); cv.height = Math.ceil(innerHeight / 2);
+    frames = [0, 1, 2, 3].map(() => {
+      const img = ctx.createImageData(cv.width, cv.height);
+      for (let p = 0; p < img.data.length; p += 4) {
+        const v = Math.random() * 255;
+        img.data[p] = img.data[p + 1] = img.data[p + 2] = v; img.data[p + 3] = 255;
+      }
+      return img;
+    });
   }
-}
-
-function setLogExpanded(open) {
-  runLog.classList.toggle("collapsed", !open);
-  logToggle.setAttribute("aria-expanded", String(open));
-}
-
-function updateLogToggle() {
-  const done = logList.querySelectorAll("li:not(.current) .mark").length;
-  $("#log-count").textContent = `(${done} step${done === 1 ? "" : "s"})`;
-  $("#log-now").textContent = logList.querySelector(".current .desc")?.textContent || "";
-}
-
-logToggle.addEventListener("click", () => setLogExpanded(logToggle.getAttribute("aria-expanded") !== "true"));
-mobile.addEventListener("change", placeRunLog);
-
-function stepLabel(node) {
-  if (node === "broaden") return `Widening search (retry ${broadenCount} of 2)`;
-  return STEP_LABELS[node] || node;
-}
-
-function logRow(mark, node, desc) {
-  const li = document.createElement("li");
-  li.innerHTML = `<span>${mark}</span><span>${esc(node)}<span class="desc">${esc(desc)}</span></span>`;
-  logList.appendChild(li);
-  updateLogToggle();
-  return li;
-}
-
-function setCurrent(node, desc, waiting = false) {
-  logList.querySelector(".current")?.remove();
-  if (node) {
-    const dot = `<span class="dot${waiting ? " hollow" : ""}" aria-hidden="true"></span>`;
-    logRow(dot, node, desc || stepLabel(node)).classList.add("current");
+  function loop(t) {
+    raf = requestAnimationFrame(loop);
+    if (t - last < 83) return; // ~12 fps is plenty for grain
+    last = t;
+    ctx.putImageData(frames[(i = (i + 1) % frames.length)], 0, 0);
   }
-  updateLogToggle();
+  function start() {
+    stop();
+    const on = motion.heavy && document.documentElement.dataset.theme !== "paper" && !document.hidden;
+    cv.style.display = on ? "" : "none";
+    if (!on) return;
+    if (!frames.length || cv.width !== Math.ceil(innerWidth / 2)) build();
+    raf = requestAnimationFrame(loop);
+  }
+  function stop() { cancelAnimationFrame(raf); }
+  document.addEventListener("visibilitychange", start);
+  let resizeT;
+  addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { frames = []; start(); }, 300); });
+  return { start };
+})();
+
+function setTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  localStorage.setItem("tms-theme", theme);
+  const btn = $("#theme-btn");
+  btn.textContent = theme === "paper" ? "Night mode" : "Paper mode";
+  btn.setAttribute("aria-pressed", String(theme === "paper"));
+  Film.start();
 }
+$("#theme-btn").addEventListener("click", () => setTheme(document.documentElement.dataset.theme === "paper" ? "night" : "paper"));
 
-function logReset() {
-  logList.innerHTML = "";
-  broadenCount = 0;
-  setCurrent("intake");
-}
+/* ====================== 2. Pixel engine ====================== */
+const Pixel = (() => {
+  const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#%";
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
 
-function logStep(node) {
-  if (node === "broaden") broadenCount += 1;
-  setCurrent(null);
-  logRow('<span class="mark" aria-label="done">✓</span>', node, stepLabel(node));
-  setCurrent(NEXT_STEP[node]);
-}
+  function effectiveBg(el) {
+    for (let n = el; n && n.nodeType === 1; n = n.parentElement) {
+      const c = getComputedStyle(n).backgroundColor;
+      if (c && c !== "transparent" && !/rgba\(.*,\s*0\)$/.test(c)) return c;
+    }
+    return cssVar("--bg");
+  }
 
-function logStopped() {
-  setCurrent(null);
-  logRow('<span class="stop" aria-label="stopped">✕</span>', "stopped", "The run did not finish");
-}
+  // Draw the element's layout into a canvas: real text where it sits on one line, bars where it wraps,
+  // outlines for controls and blocks for graphics. Pixelated, that reads as the element itself.
+  function snapshot(el) {
+    const box = el.getBoundingClientRect();
+    const w = Math.max(1, Math.round(box.width)), h = Math.max(1, Math.round(box.height));
+    const cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d");
+    const bg = effectiveBg(el);
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, w, h);
+    const ink = getComputedStyle(el).color;
+    $$("svg, img, canvas, .fill, .track, input, select, button, .stamp, .chip, .badge, .cite", el).forEach((n) => {
+      const r = n.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const s = getComputedStyle(n);
+      ctx.globalAlpha = 0.85;
+      if (/^(SVG|IMG|CANVAS)$/i.test(n.tagName) || n.classList.contains("fill")) {
+        ctx.fillStyle = n.classList.contains("fill") ? s.backgroundColor : ink;
+        ctx.globalAlpha = n.classList.contains("fill") ? 1 : 0.25;
+        ctx.fillRect(r.left - box.left, r.top - box.top, r.width, r.height);
+      } else {
+        ctx.strokeStyle = s.borderColor || ink; ctx.lineWidth = 2;
+        ctx.strokeRect(r.left - box.left + 1, r.top - box.top + 1, r.width - 2, r.height - 2);
+      }
+    });
+    ctx.globalAlpha = 1;
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    let count = 0;
+    while (walker.nextNode() && count < 500) {
+      const t = walker.currentNode, text = t.textContent.trim();
+      if (!text || !t.parentElement) continue;
+      range.selectNodeContents(t);
+      const rects = [...range.getClientRects()];
+      const s = getComputedStyle(t.parentElement);
+      ctx.fillStyle = s.color;
+      if (rects.length === 1) {
+        ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        ctx.textBaseline = "middle";
+        ctx.fillText(text, rects[0].left - box.left, rects[0].top - box.top + rects[0].height / 2);
+      } else {
+        ctx.globalAlpha = 0.6;
+        rects.forEach((r) => ctx.fillRect(r.left - box.left, r.top - box.top + r.height * 0.3, r.width, r.height * 0.42));
+        ctx.globalAlpha = 1;
+      }
+      count += rects.length;
+    }
+    return { cv, w, h, box, bg };
+  }
 
-/* ---------- Streaming ---------- */
+  function overlay(box) {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    const cv = document.createElement("canvas");
+    cv.className = "px-overlay";
+    Object.assign(cv.style, { position: "absolute", left: box.left + scrollX + "px", top: box.top + scrollY + "px",
+      width: box.width + "px", height: box.height + "px", pointerEvents: "none", zIndex: 60 });
+    cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr);
+    document.body.appendChild(cv);
+    const ctx = cv.getContext("2d");
+    ctx.scale(dpr, dpr);
+    return { cv, ctx };
+  }
 
+  function pixelate(ctx, snap, size, small) {
+    const sw = Math.max(1, Math.ceil(snap.w / size)), sh = Math.max(1, Math.ceil(snap.h / size));
+    small.width = sw; small.height = sh;
+    const sctx = small.getContext("2d");
+    sctx.drawImage(snap.cv, 0, 0, sw, sh);
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, snap.w, snap.h);
+    ctx.drawImage(small, 0, 0, sw, sh, 0, 0, sw * size, sh * size);
+    return sctx;
+  }
+
+  // Coarse mosaic (24px) resolving to sharp: 24 -> 12 -> 6 -> 3 -> 0 over ~600ms
+  async function reveal(el, { delay = 0 } = {}) {
+    if (!el || !el.isConnected) return;
+    if (delay) await wait(delay);
+    const box = el.getBoundingClientRect();
+    if (!motion.full || !box.width || !box.height || box.height > innerHeight * 2.5) {
+      el.classList.remove("px-pending"); el.classList.add("fade-in");
+      return;
+    }
+    el.classList.add("px-pending");
+    const snap = snapshot(el), { cv, ctx } = overlay(snap.box), small = document.createElement("canvas");
+    for (const size of [24, 12, 6, 3]) {
+      pixelate(ctx, snap, size, small);
+      await wait(110);
+    }
+    el.classList.remove("px-pending");
+    cv.style.transition = "opacity .16s"; cv.style.opacity = "0";
+    await wait(170);
+    cv.remove();
+  }
+
+  // Blocks scatter and fall away; the element is hidden at the end
+  async function dissolve(el) {
+    if (!el || !el.isConnected) return;
+    const box = el.getBoundingClientRect();
+    if (!motion.full || !box.width) {
+      el.style.transition = "opacity .2s"; el.style.opacity = "0"; await wait(200);
+      return;
+    }
+    const size = 10, snap = snapshot(el), { cv, ctx } = overlay(snap.box), small = document.createElement("canvas");
+    const sctx = pixelate(ctx, snap, size, small);
+    const data = sctx.getImageData(0, 0, small.width, small.height).data;
+    const blocks = [];
+    for (let y = 0; y < small.height; y++) for (let x = 0; x < small.width; x++) {
+      const p = (y * small.width + x) * 4;
+      blocks.push({ x: x * size, y: y * size, c: `rgb(${data[p]},${data[p + 1]},${data[p + 2]})`,
+        vx: (Math.random() - 0.5) * 160, vy: -Math.random() * 120, d: Math.random() * 180 });
+    }
+    el.style.visibility = "hidden";
+    const t0 = performance.now(), dur = 560;
+    for (;;) {
+      const t = performance.now() - t0;
+      if (t > dur + 180) break;
+      ctx.clearRect(0, 0, snap.w, snap.h + 400);
+      for (const b of blocks) {
+        const s = Math.max(0, (t - b.d) / 1000);
+        const a = 1 - Math.min(1, Math.max(0, (t - b.d) / dur));
+        if (a <= 0) continue;
+        ctx.globalAlpha = a; ctx.fillStyle = b.c;
+        ctx.fillRect(b.x + b.vx * s, b.y + b.vy * s + 900 * s * s, size - 1, size - 1);
+      }
+      await frame();
+    }
+    cv.remove();
+    el.style.visibility = "";
+  }
+
+  // Characters scramble through glyphs and settle left to right
+  function decode(el, text, { duration } = {}) {
+    const final = String(text ?? el.textContent);
+    if (!el || !motion.full) { if (el) el.textContent = final; return Promise.resolve(); }
+    const chars = [...final], dur = duration || Math.min(1100, 260 + chars.length * 32);
+    el.setAttribute("aria-label", final);
+    return new Promise((done) => {
+      const t0 = performance.now();
+      let tick = 0, shown = "";
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / dur), settled = Math.floor(p * chars.length);
+        if (tick++ % 3 === 0 || p === 1) {
+          shown = chars.map((c, i) => (i < settled || c === " " ? c : GLYPHS[(Math.random() * GLYPHS.length) | 0])).join("");
+          el.textContent = shown;
+        }
+        if (p < 1) requestAnimationFrame(step);
+        else { el.textContent = final; el.removeAttribute("aria-label"); done(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // Numbers count up in mono digits, flickering a pixel step on each change
+  function count(el, to, { format = (v) => Math.round(v).toLocaleString("en-IN"), duration = 900 } = {}) {
+    if (!el) return Promise.resolve();
+    if (!motion.full || !Number.isFinite(to)) { el.textContent = Number.isFinite(to) ? format(to) : "—"; return Promise.resolve(); }
+    el.setAttribute("aria-label", format(to));
+    return new Promise((done) => {
+      const t0 = performance.now();
+      let lastText = "", lastFlick = 0;
+      const step = (now) => {
+        const p = Math.min(1, (now - t0) / duration), eased = 1 - Math.pow(2, -10 * p);
+        const text = format(p === 1 ? to : to * eased);
+        if (text !== lastText) {
+          el.textContent = lastText = text;
+          if (now - lastFlick > 70) { el.classList.remove("flick"); void el.offsetWidth; el.classList.add("flick"); lastFlick = now; }
+        }
+        if (p < 1) requestAnimationFrame(step); else { el.removeAttribute("aria-label"); done(); }
+      };
+      requestAnimationFrame(step);
+    });
+  }
+
+  // Typewriter for short texts; the full text is set for assistive tech straight away
+  function type(el, text, { speed = 22 } = {}) {
+    if (!motion.full) { el.textContent = text; return Promise.resolve(); }
+    el.setAttribute("aria-label", text);
+    el.classList.add("caret");
+    return new Promise((done) => {
+      let i = 0;
+      const step = () => {
+        i += Math.max(1, Math.round(text.length / 160));
+        el.textContent = text.slice(0, i);
+        if (i < text.length) setTimeout(step, speed);
+        else { el.classList.remove("caret"); el.removeAttribute("aria-label"); done(); }
+      };
+      step();
+    });
+  }
+
+  return { reveal, dissolve, decode, count, type };
+})();
+
+/* ====================== 3. Intro ====================== */
+const Intro = (() => {
+  const box = $("#intro"), cv = $("#starfield");
+  let raf = 0, stars = [], skipped = false;
+  function drawStars() {
+    const ctx = cv.getContext("2d"), dpr = Math.min(2, devicePixelRatio || 1);
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    stars = Array.from({ length: 140 }, () => ({ x: Math.random() * innerWidth, y: Math.random() * innerHeight,
+      z: 0.3 + Math.random() * 1.7, g: Math.random() < 0.08 }));
+    const loop = () => {
+      if (document.hidden) { raf = requestAnimationFrame(loop); return; }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      for (const s of stars) {
+        s.x -= s.z * 0.6;
+        if (s.x < -8) { s.x = innerWidth + 8; s.y = Math.random() * innerHeight; }
+        // A tiny "posting": card body plus a title line
+        const w = Math.round(3 * s.z) + 2, h = Math.round(4 * s.z) + 2;
+        ctx.fillStyle = s.g ? "rgba(124,242,154,.8)" : `rgba(237,232,220,${0.12 + s.z * 0.18})`;
+        ctx.fillRect(Math.round(s.x), Math.round(s.y), w, h);
+        ctx.fillStyle = "#0B0B0A";
+        ctx.fillRect(Math.round(s.x) + 1, Math.round(s.y) + 1, w - 2, 1);
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+  }
+  async function play() {
+    const seen = sessionStorage.getItem("tms-intro-seen");
+    if (seen || !motion.full) { enterPage(); return; }
+    sessionStorage.setItem("tms-intro-seen", "1");
+    box.hidden = false;
+    $$(".letterbox").forEach((b) => b.classList.remove("open"));
+    const finish = () => { if (!skipped) { skipped = true; end(); } };
+    $("#skip-intro").addEventListener("click", finish);
+    addEventListener("keydown", (e) => { if (e.key === "Escape" || e.key === "Enter") finish(); }, { once: true });
+    box.addEventListener("click", (e) => { if (e.target !== $("#skip-intro")) finish(); });
+    $("#skip-intro").focus({ preventScroll: true });
+    if (motion.heavy) drawStars();
+    await wait(350);
+    if (skipped) return;
+    await Pixel.decode($("#intro-title"), "TALENT MARKET SCOUT", { duration: 1000 });
+    if (skipped) return;
+    await Pixel.type($("#intro-tag"), "Who's hiring, what they pay, what they want. From live postings.", { speed: 26 });
+    if (skipped) return;
+    await wait(700);
+    finish();
+  }
+  function end() {
+    box.classList.add("gone");
+    $$(".letterbox").forEach((b) => b.classList.add("open"));
+    setTimeout(() => { box.hidden = true; cancelAnimationFrame(raf); }, 650);
+    enterPage();
+  }
+  function enterPage() {
+    $$(".letterbox").forEach((b) => b.classList.add("open"));
+    if (G && motion.full) {
+      G.from("#request", { y: 48, opacity: 0, duration: 0.8, ease: "power3.out", delay: 0.2 });
+      G.from("#stage", { y: 24, opacity: 0, duration: 0.8, ease: "power3.out", delay: 0.35 });
+    }
+    $("#role").focus({ preventScroll: true });
+  }
+  return { play };
+})();
+
+/* ====================== 4. Live agent graph ====================== */
+const Graph = (() => {
+  const svg = $("#graph");
+  const NS = "http://www.w3.org/2000/svg";
+  // Grid position of each node: [column, row]; row 1 is the main line
+  const GRID = { intake: [0, 1], check_clarity: [1, 1], ask_user: [1, 2], plan_search: [2, 1], approve_plan: [3, 1],
+    fetch_postings: [4, 1], broaden: [4, 0], analyse: [5, 1], merge_analysis: [7, 1], write_brief: [8, 1], grounding: [9, 1] };
+  const LABEL = { analyse: "analyse", grounding: "grounding" };
+  const EDGES = [["intake", "check_clarity"], ["check_clarity", "ask_user", "loop"], ["ask_user", "check_clarity", "loop"],
+    ["check_clarity", "plan_search"], ["plan_search", "approve_plan"], ["approve_plan", "fetch_postings"],
+    ["fetch_postings", "broaden", "loop"], ["broaden", "fetch_postings", "loop"], ["fetch_postings", "analyse"],
+    ["merge_analysis", "write_brief"], ["write_brief", "grounding"]];
+  let state, pos = {}, horizontal = true;
+
+  function reset() {
+    state = { status: {}, notes: {}, batches: 3, batchesDone: 0, walked: new Set() };
+  }
+  const batchIds = () => Array.from({ length: state.batches }, (_, i) => `batch-${i + 1}`);
+
+  function layout() {
+    horizontal = svg.parentElement.clientWidth >= 640;
+    pos = {};
+    const at = (c, r) => (horizontal ? [40 + c * 112, 56 + r * 70] : [120 + (r - 1) * 92, 26 + c * 60]);
+    for (const [id, [c, r]] of Object.entries(GRID)) pos[id] = at(c, r);
+    const n = state.batches, spread = Math.min(32, 150 / n);
+    batchIds().forEach((id, i) => {
+      const [x, y] = at(6, 1), off = (i - (n - 1) / 2) * spread;
+      pos[id] = horizontal ? [x, y + off] : [x + off, y];
+    });
+    const w = horizontal ? 40 + 9 * 112 + 60 : 340, h = horizontal ? 56 + 2 * 70 + 40 : 26 + 9 * 60 + 40;
+    svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+  }
+
+  function edgePath(a, b, kind) {
+    const [x1, y1] = pos[a], [x2, y2] = pos[b];
+    if (kind === "loop") {
+      const forward = (a === "check_clarity" || a === "fetch_postings") ? -1 : 1;
+      const bend = 26 * forward;
+      return horizontal ? `M${x1 + bend * 0.3},${y1} Q${(x1 + x2) / 2 + bend},${(y1 + y2) / 2} ${x2 + bend * 0.3},${y2}`
+                        : `M${x1},${y1 + bend * 0.3} Q${(x1 + x2) / 2},${(y1 + y2) / 2 + bend} ${x2},${y2 + bend * 0.3}`;
+    }
+    if (horizontal && y1 !== y2) return `M${x1},${y1} C${(x1 + x2) / 2},${y1} ${(x1 + x2) / 2},${y2} ${x2},${y2}`;
+    if (!horizontal && x1 !== x2) return `M${x1},${y1} C${x1},${(y1 + y2) / 2} ${x2},${(y1 + y2) / 2} ${x2},${y2}`;
+    return `M${x1},${y1} L${x2},${y2}`;
+  }
+
+  function allEdges() {
+    const fan = batchIds().flatMap((b) => [["analyse", b], [b, "merge_analysis"]]);
+    return [...EDGES, ...fan];
+  }
+
+  function render() {
+    layout();
+    const parts = [];
+    for (const [a, b, kind] of allEdges()) {
+      const key = `${a}>${b}`;
+      parts.push(`<path class="g-edge${state.walked.has(key) ? " walked" : ""}" data-edge="${key}" d="${edgePath(a, b, kind)}"/>`);
+    }
+    const nodes = [...Object.keys(GRID), ...batchIds()];
+    for (const id of nodes) {
+      const [x, y] = pos[id], isBatch = id.startsWith("batch-"), size = isBatch ? 10 : id === "analyse" ? 8 : 14;
+      const st = state.status[id] || "idle";
+      let label = isBatch ? "" : (LABEL[id] || id);
+      if (isBatch && id === "batch-1") label = `analyse_batch ×${state.batches}`;
+      const lx = horizontal ? x : x + 14, ly = horizontal ? y + (GRID[id]?.[1] === 0 ? -16 : 24) : y + 4;
+      const anchor = horizontal ? "middle" : "start";
+      const batchLabel = isBatch && id === "batch-1"
+        ? (horizontal ? `<text x="${x}" y="${pos[`batch-${state.batches}`][1] + 22}" text-anchor="middle">${label}</text>`
+                      : `<text x="${pos[`batch-${state.batches}`][0] + 12}" y="${y + 4}">${label}</text>`) : "";
+      const note = state.notes[id] ? `<text class="note" x="${lx}" y="${ly + 13}" text-anchor="${anchor}">${esc(state.notes[id])}</text>` : "";
+      parts.push(`<g class="g-node ${st}" data-node="${id}">
+        <rect x="${x - size / 2}" y="${y - size / 2}" width="${size}" height="${size}"/>
+        ${isBatch ? batchLabel : `<text x="${lx}" y="${ly}" text-anchor="${anchor}">${label}</text>`}${note}</g>`);
+    }
+    svg.innerHTML = parts.join("");
+  }
+
+  function set(id, status, note) {
+    state.status[id] = status;
+    if (note !== undefined) state.notes[id] = note;
+    const g = svg.querySelector(`[data-node="${id}"]`);
+    if (g && note === undefined) g.setAttribute("class", `g-node ${status}`); else render();
+  }
+
+  // A pixel travels along the edge from a to b
+  function packet(a, b) {
+    const key = `${a}>${b}`;
+    state.walked.add(key);
+    const path = svg.querySelector(`[data-edge="${key}"]`);
+    if (!path) return;
+    path.classList.add("hot");
+    if (!motion.full) { setTimeout(() => path.setAttribute("class", "g-edge walked"), 300); return; }
+    const dot = document.createElementNS(NS, "rect");
+    dot.setAttribute("class", "g-packet"); dot.setAttribute("width", 5); dot.setAttribute("height", 5);
+    svg.appendChild(dot);
+    const len = path.getTotalLength(), t0 = performance.now(), dur = 480;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur), pt = path.getPointAtLength(len * p);
+      dot.setAttribute("x", Math.round(pt.x - 2.5)); dot.setAttribute("y", Math.round(pt.y - 2.5));
+      if (p < 1) requestAnimationFrame(step);
+      else { dot.remove(); path.setAttribute("class", "g-edge walked"); }
+    };
+    requestAnimationFrame(step);
+  }
+
+  function running() { return Object.keys(state.status).filter((k) => state.status[k] === "run"); }
+
+  // Stream events -> node states
+  function step(node) {
+    const go = (from, to) => { set(from, "done"); if (to) { set(to, "run"); packet(from, to); } };
+    if (node === "intake") go("intake", "check_clarity");
+    else if (node === "check_clarity") go("check_clarity", "plan_search");
+    else if (node === "ask_user") go("ask_user", "check_clarity");
+    else if (node === "plan_search") go("plan_search", "approve_plan");
+    else if (node === "approve_plan") go("approve_plan", "fetch_postings");
+    else if (node === "fetch_postings") { set("fetch_postings", "done"); }
+    else if (node === "broaden") {
+      const r = (Number(String(state.notes.broaden || "").match(/\d/)?.[0]) || 0) + 1;
+      set("broaden", "done", `retry ${r}/2`);
+      packet("fetch_postings", "broaden");
+      setTimeout(() => { packet("broaden", "fetch_postings"); set("fetch_postings", "run"); }, 250);
+    } else if (node === "analyse") {
+      if (state.status.fetch_postings !== "done") set("fetch_postings", "done");
+      packet("fetch_postings", "analyse");
+      set("analyse", "done");
+      batchIds().forEach((b) => { set(b, "run"); packet("analyse", b); });
+    } else if (node === "analyse_batch") {
+      state.batchesDone += 1;
+      if (state.batchesDone > state.batches) { state.batches = state.batchesDone; render(); batchIds().forEach((b, i) => i < state.batchesDone - 1 || set(b, "run")); }
+      const id = `batch-${state.batchesDone}`;
+      set(id, "done"); packet(id, "merge_analysis");
+    } else if (node === "merge_analysis") {
+      // Fewer batches than the 3 placeholders: drop the unused ones
+      if (state.batchesDone < state.batches) { state.batches = Math.max(1, state.batchesDone); render(); }
+      batchIds().forEach((b) => set(b, "done"));
+      go("merge_analysis", "write_brief");
+    } else if (node === "write_brief") go("write_brief", "grounding");
+    else if (node === "finish") set("grounding", "done");
+  }
+
+  function pause(kind) {
+    running().forEach((id) => set(id, "idle"));
+    if (kind === "plan") { set("plan_search", "done"); set("approve_plan", "pause"); }
+    else { set("check_clarity", "done"); set("ask_user", "pause"); packet("check_clarity", "ask_user"); }
+  }
+  function resumeFrom(kind) { set(kind === "plan" ? "approve_plan" : "ask_user", "run"); }
+  function fail() { running().forEach((id) => set(id, "fail")); }
+  function finish(grounding) {
+    running().forEach((id) => set(id, "done"));
+    set("grounding", "done", grounding ? `${grounding.grounded}/${grounding.checked}` : undefined);
+  }
+  function start() { reset(); render(); set("intake", "run"); }
+  function isFetching() { return state?.status.fetch_postings === "run"; }
+
+  reset(); render();
+  let resizeT;
+  addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(render, 200); });
+  return { start, step, pause, resumeFrom, fail, finish, isFetching };
+})();
+
+/* ====================== 5. Scan scene (postings rain into a bin) ====================== */
+const Scan = (() => {
+  const cv = $("#scan"), cap = $("#scan-caption");
+  let ctx, w = 0, h = 0, cards = [], bits = [], stack = 0, raf = 0, mode = "idle";
+  const burst = (c) => { for (let i = 0; i < 8; i++) bits.push({ x: c.x + 9, y: c.y + 6, vx: (Math.random() - 0.5) * 120, vy: -40 - Math.random() * 80, life: 0.5 }); };
+  function size() {
+    const dpr = Math.min(2, devicePixelRatio || 1);
+    w = cv.clientWidth; h = cv.clientHeight;
+    cv.width = w * dpr; cv.height = h * dpr;
+    ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  function card(initials, kind = "new") {
+    return { x: 30 + Math.random() * (w - 60), y: -20 - Math.random() * 60, vy: 40 + Math.random() * 50, t: initials, kind, landed: false, age: 0 };
+  }
+  function draw(dt) {
+    const ink = cssVar("--ink"), muted = cssVar("--muted"), accent = cssVar("--accent"), hard = cssVar("--hard"), rule = cssVar("--rule");
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = rule; ctx.fillRect(16, h - 8, w - 32, 2); // the bin
+    const binTop = h - 10 - Math.min(40, stack * 0.6);
+    ctx.fillStyle = muted; ctx.globalAlpha = 0.35; ctx.fillRect(16, binTop, w - 32, h - 10 - binTop); ctx.globalAlpha = 1;
+    for (const c of cards) {
+      c.age += dt;
+      if (!c.landed) { c.y += c.vy * dt; c.vy += 260 * dt; if (c.y > binTop - 14) { c.landed = true; stack += 1; } }
+      if (c.landed) { if (c.kind === "dup") burst(c); continue; }
+      ctx.fillStyle = c.kind === "drop" ? hard : c.kind === "dup" ? muted : c.kind === "keep" ? accent : ink;
+      ctx.fillRect(Math.round(c.x), Math.round(c.y), 18, 12);
+      ctx.fillStyle = cssVar("--bg2"); ctx.font = "9px 'IBM Plex Mono', monospace"; ctx.fillText(c.t, Math.round(c.x) + 2, Math.round(c.y) + 9);
+      if (c.kind === "drop") { ctx.strokeStyle = hard; ctx.beginPath(); ctx.moveTo(c.x - 3, c.y + 6); ctx.lineTo(c.x + 21, c.y + 6); ctx.stroke(); }
+    }
+    // Duplicates hit the pile and break into pixels: they merge into the posting already there
+    for (const b of bits) { b.x += b.vx * dt; b.y += b.vy * dt; b.vy += 300 * dt; b.life -= dt; ctx.globalAlpha = Math.max(0, b.life * 2); ctx.fillStyle = muted; ctx.fillRect(Math.round(b.x), Math.round(b.y), 3, 3); }
+    ctx.globalAlpha = 1;
+    bits = bits.filter((b) => b.life > 0);
+    cards = cards.filter((c) => !c.landed);
+  }
+  function loop(prev) {
+    raf = requestAnimationFrame((now) => {
+      if (!document.hidden) {
+        const dt = Math.min(0.05, (now - prev) / 1000);
+        if (mode === "fetch" && Math.random() < 0.35) cards.push(card("··"));
+        draw(dt);
+      }
+      if (mode !== "idle" || cards.length || bits.length) loop(now);
+    });
+  }
+  function fetching() {
+    cap.textContent = "Scanning job boards: postings arriving…";
+    if (!motion.heavy || mode === "fetch") return;
+    size(); mode = "fetch"; stack = 0; cancelAnimationFrame(raf); loop(performance.now());
+  }
+  function stop(text) { mode = "idle"; if (text) cap.textContent = text; }
+  // After the run: replay with the real numbers. Kept cards land green, duplicates fade, other roles are struck out.
+  async function settle(ev) {
+    const stats = ev.stats || {}, notes = ev.brief?.run_notes?.assumptions || [];
+    const sum = (re) => notes.reduce((t, n) => t + Number((n.match(re) || [0, 0])[1]), 0);
+    const kept = stats.postings_analysed || 0, dups = sum(/Removed (\d+) duplicates/), drops =
+      (stats.relevance?.dropped_other_roles || 0) + sum(/dropped (\d+) with unrelated titles/) + sum(/dropped (\d+) at other levels/);
+    const text = `${kept} postings kept · ${dups} duplicates merged · ${drops} other roles or levels struck out`;
+    mode = "idle";
+    if (!motion.heavy) { cap.textContent = text; return; }
+    size(); cards = []; stack = 0;
+    const initials = (ev.postings || []).map((p) => (p.company || "??").replace(/[^A-Za-z0-9 ]/g, "").split(" ").filter(Boolean).slice(0, 2).map((s) => s[0]).join("").toUpperCase() || "??");
+    const scale = Math.max(1, Math.ceil((kept + dups + drops) / 60));
+    const add = (n, kind) => { for (let i = 0; i < Math.ceil(n / scale); i++) cards.push(card(initials[i % Math.max(1, initials.length)] || "··", kind)); };
+    add(kept, "keep"); add(dups, "dup"); add(drops, "drop");
+    cards.sort(() => Math.random() - 0.5).forEach((c, i) => (c.y -= i * 6));
+    mode = "settle"; cancelAnimationFrame(raf); loop(performance.now());
+    await Pixel.decode(cap, text, { duration: 1200 });
+    await wait(500);
+    mode = "idle";
+  }
+  return { fetching, stop, settle };
+})();
+
+/* ====================== 6. Ticker and run log ====================== */
+const Ticker = (() => {
+  let t0 = 0, acc = 0, timer = 0, steps = 0;
+  const el = (id) => $("#" + id);
+  const fmt = (ms) => { const s = ms / 1000; return `${String(Math.floor(s / 60)).padStart(2, "0")}:${(s % 60).toFixed(1).padStart(4, "0")}`; };
+  function tick() { el("t-elapsed").textContent = fmt(acc + (t0 ? performance.now() - t0 : 0)); }
+  return {
+    start() { acc = 0; steps = 0; el("t-steps").textContent = "0"; ["t-llm", "t-tokens", "t-cost"].forEach((i) => (el(i).textContent = "—")); this.resume(); },
+    resume() { t0 = performance.now(); clearInterval(timer); timer = setInterval(tick, 100); },
+    hold() { if (t0) acc += performance.now() - t0; t0 = 0; clearInterval(timer); tick(); },
+    step() { el("t-steps").textContent = String(++steps); },
+    done(t) {
+      this.hold();
+      if (!t) return;
+      Pixel.count(el("t-llm"), t.llm_calls || 0);
+      Pixel.count(el("t-tokens"), (t.tokens_in || 0) + (t.tokens_out || 0));
+      Pixel.count(el("t-cost"), t.total_cost_usd || 0, { format: (v) => "$" + v.toFixed(4) });
+    },
+  };
+})();
+
+const Log = (() => {
+  const list = $("#log");
+  const LABELS = { intake: "Reading the request", check_clarity: "Checking the request is specific", ask_user: "Recording your answers",
+    plan_search: "Planning the search", approve_plan: "Search plan confirmed", fetch_postings: "Fetching postings",
+    broaden: "Too few postings: widening the search", analyse: "Splitting postings into batches",
+    analyse_batch: "Analysed a batch (relevance, level, skills)", merge_analysis: "Computing the numbers",
+    write_brief: "Drafting the brief, checking every number", finish: "Saving the run" };
+  let n = 0;
+  function row(mark, cls, node, desc) {
+    if (!n) list.innerHTML = "";
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="${cls}">${mark}</span><span>${esc(node)}<span class="desc">${esc(desc)}</span></span>`;
+    list.appendChild(li);
+    list.scrollTop = list.scrollHeight;
+    $("#log-count").textContent = `(${++n})`;
+  }
+  return {
+    reset() { n = 0; list.innerHTML = ""; $("#log-count").textContent = "(0)"; },
+    step(node) { row("✓", "ok", node, LABELS[node] || ""); },
+    wait(text) { row("…", "wait", "paused", text); },
+    note(text) { row("↻", "wait", "resume", text); },
+    stop(text) { row("×", "stop", "stopped", text); },
+  };
+})();
+
+/* ====================== 7. Stream client ====================== */
 async function streamEvents(url, body, onEvent) {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok || !res.body) {
     const detail = await res.json().then((j) => j.detail, () => null);
-    throw new Error(typeof detail === "string" ? detail : `The server returned ${res.status}.`);
+    const err = new Error(typeof detail === "string" ? detail : `The server returned ${res.status}.`);
+    err.final = true; // a refusal (429, 422): retrying won't help
+    throw err;
   }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
+  const reader = res.body.getReader(), decoder = new TextDecoder();
   let buffer = "";
   for (;;) {
     const { value, done } = await reader.read();
@@ -465,46 +1103,35 @@ async function streamEvents(url, body, onEvent) {
       if (line) onEvent(JSON.parse(line));
     }
   }
-  if (buffer.trim()) onEvent(JSON.parse(buffer));
 }
 
 const MAX_RECOVERIES = 4;
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function logResuming(text) {
-  setCurrent(null);
-  logRow('<span class="mark" aria-hidden="true">↻</span>', "resume", text);
-  setCurrent("resume", "Resuming from last step");
-}
-
-// Runs a request; if the server hands over ("continue") or the connection drops before the run
-// finishes, picks the run up again from its last checkpoint via /api/continue.
+// Runs a request; if the server hands over ("continue") or the connection drops, picks the run up
+// again from its last checkpoint via /api/continue.
 async function run(url, body) {
   setBusy(true);
+  Ticker.resume();
   let failures = 0;
   try {
     for (;;) {
-      let outcome = null, problem = null;
+      let outcome = null, problem = null, final = false;
       try {
         await streamEvents(url, body, (ev) => {
           if (ev.type === "start" && ev.thread_id) threadId = ev.thread_id;
-          if (ev.type === "step") failures = 0; // progress, so the run isn't stuck
+          if (ev.type === "step") failures = 0;
           if (ev.type === "continue") outcome = "continue";
           else if (["done", "error", "interrupt"].includes(ev.type)) outcome = "finished";
           handleEvent(ev);
         });
       } catch (err) {
         problem = err.message || "Could not reach the server.";
+        final = !!err.final;
       }
       if (outcome === "finished") return;
-      if (!threadId || failures >= MAX_RECOVERIES) {
-        showError(problem || "The connection closed before the run finished.");
-        return;
-      }
+      if (final || !threadId || failures >= MAX_RECOVERIES) { showError(problem || "The connection closed before the run finished."); return; }
       failures += 1;
-      logResuming(outcome === "continue" ? "Time limit reached - resuming from last step"
-                                         : "Connection reset - resuming from last step");
-      await sleep(2000);
+      Log.note(outcome === "continue" ? "Time limit reached, resuming from the last step" : "Connection reset, resuming from the last step");
+      await wait(2000);
       url = "/api/continue";
       body = { thread_id: threadId, user_id: userId };
     }
@@ -514,311 +1141,254 @@ async function run(url, body) {
 }
 
 function handleEvent(ev) {
-  if (ev.type === "step") logStep(ev.node);
-  else if (ev.type === "interrupt" && ev.kind === "plan") {
-    threadId = ev.thread_id;
-    setCurrent("approve_plan", "Waiting for you to approve the plan", true);
-    showPlan(ev.plan || {});
+  if (ev.type === "step") {
+    Ticker.step(); Log.step(ev.node); Graph.step(ev.node);
+    if (Graph.isFetching()) Scan.fetching();
+    else if (ev.node === "fetch_postings") Scan.stop("Postings fetched. Deciding: enough, or widen the search?");
+    else if (ev.node === "analyse") Scan.stop("Reading postings in parallel batches…");
+    else if (ev.node === "write_brief") Scan.stop("Checking every number in the brief against the stats…");
   } else if (ev.type === "interrupt") {
     threadId = ev.thread_id;
-    setCurrent("ask_user", "Waiting for your answers", true);
-    showPause(ev.questions || []);
+    Ticker.hold(); Scan.stop("Paused: waiting for you.");
+    Graph.pause(ev.kind);
+    Log.wait(ev.kind === "plan" ? "Waiting for you to approve the plan" : "Waiting for your answers");
+    ev.kind === "plan" ? showPlan(ev.plan || {}) : showQuestions(ev.questions || []);
   } else if (ev.type === "done") {
-    setCurrent(null);
     result = ev;
-    renderBrief(ev);
+    Graph.finish(ev.grounding || ev.brief?.grounding);
+    Ticker.done(ev.telemetry || ev.brief?.telemetry);
+    remember(ev);
+    Scan.settle(ev).then(() => renderBrief(ev));
   } else if (ev.type === "error") showError(ev.message);
 }
 
 function setBusy(busy) {
-  const btn = $("#submit");
-  btn.disabled = busy;
-  btn.textContent = busy ? "Scouting…" : "Scout the market";
+  running = busy;
+  $("#submit").disabled = busy;
+  $("#submit").textContent = busy ? "Scouting…" : "Scout the market";
 }
 
-/* ---------- Request form ---------- */
+function showError(message) {
+  Graph.fail(); Ticker.hold(); Scan.stop("The run stopped.");
+  Log.stop("The run did not finish");
+  closeScene();
+  const brief = $("#brief");
+  brief.hidden = false;
+  brief.innerHTML = `<section class="fade-in" role="alert"><p class="label">Run stopped</p><p>${esc(message)}</p>
+    <button type="button" id="retry">Try again</button></section>`;
+  $("#retry").addEventListener("click", () => (lastRequest ? $("#request-form").requestSubmit() : $("#role").focus()));
+}
 
+/* ====================== 8. Request form ====================== */
 function fieldValid(id) {
-  const input = $("#" + id), ok = input.value.trim() !== "";
-  input.setAttribute("aria-invalid", String(!ok));
-  $("#" + id + "-error").hidden = ok;
-  return ok;
+  const input = $("#" + id), value = input.value.trim(), err = $("#" + id + "-error");
+  const message = !value ? (id === "role" ? "Enter the role you are hiring for." : "Enter a city or region.")
+    : value.length < 2 ? "Use at least 2 characters." : /[<>]/.test(value) ? "Please leave out < and >." : "";
+  input.setAttribute("aria-invalid", String(!!message));
+  err.textContent = message; err.hidden = !message;
+  return !message;
 }
-
-form.addEventListener("submit", (e) => {
+$("#request-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  if (running) return;
   const okRole = fieldValid("role"), okLocation = fieldValid("location");
-  if (!okRole || !okLocation) {
-    $(okRole ? "#location" : "#role").focus();
-    return;
-  }
+  if (!okRole || !okLocation) { $(okRole ? "#location" : "#role").focus(); return; }
   lastRequest = {
-    role: $("#role").value.trim(),
-    location: $("#location").value.trim(),
-    seniority: $("#seniority").value || null,
-    remote: $("#remote").value || null,
-    currency: $("#currency").value || null,
-    approve_plan: $("#approve-plan").checked,
-    user_id: userId,
+    role: $("#role").value.trim(), location: $("#location").value.trim(),
+    seniority: $("#seniority").value || null, remote: $("#remote").value || null, currency: $("#currency").value || null,
+    approve_plan: $("#approve-plan").checked, user_id: userId,
   };
-  answered = [];
-  threadId = null;
-  logReset();
-  showLoading();
-  if (mobile.matches) scrollToEl(runLog);
+  answered = []; threadId = null; result = null;
+  $("#brief").hidden = true; $("#brief").innerHTML = "";
+  Log.reset(); Graph.start(); Ticker.start();
+  $("#scan-caption").textContent = "Reading the request…";
+  scrollToEl($("#stage"));
   run("/api/run", lastRequest);
 });
 ["role", "location"].forEach((id) => $("#" + id).addEventListener("input", () => {
   if ($("#" + id).getAttribute("aria-invalid") === "true") fieldValid(id);
 }));
 
-/* ---------- Memo states ---------- */
-
-function showEmpty() {
-  pauseBox.innerHTML = "";
-  content.innerHTML = `
-    <section aria-label="No brief yet">
-      <div class="skel title"></div>
-      <div class="skel" style="width:38%"></div>
-      <p class="empty-copy">Enter a role and location. The brief will cover the hiring outlook, the pay range,
-        the skills employers ask for, who is hiring, and the job postings behind every figure.</p>
-      <div class="skel" style="width:92%"></div><div class="skel" style="width:86%"></div>
-      <div class="skel" style="width:64%"></div>
-    </section>`;
+/* ====================== 9. Pause scenes ====================== */
+let sceneReturnFocus = null;
+async function openScene(html) {
+  const scene = $("#scene"), card = $("#scene-card");
+  sceneReturnFocus = document.activeElement;
+  card.innerHTML = html;
+  card.style.visibility = "";
+  scene.hidden = false;
+  lenis?.stop();
+  await Pixel.reveal(card);
 }
+function closeScene() { $("#scene").hidden = true; lenis?.start(); sceneReturnFocus?.focus?.({ preventScroll: true }); }
+async function leaveScene() { await Pixel.dissolve($("#scene-card")); closeScene(); }
 
-function showLoading() {
-  pauseBox.innerHTML = "";
-  content.innerHTML = `<section class="fade"><p class="drafting">Drafting brief…</p></section>`;
-}
-
-function showError(message) {
-  logStopped();
-  pauseBox.innerHTML = "";
-  content.innerHTML = `
-    <section class="error-state fade">
-      <p class="label">Run stopped</p>
-      <p>${esc(message)}</p>
-      <button class="secondary" type="button" id="retry">Try again</button>
-    </section>`;
-  $("#retry").addEventListener("click", () => (lastRequest ? form.requestSubmit() : $("#role").focus()));
-}
-
-function showPause(questions) {
-  content.innerHTML = "";
-  const previous = answered.length
-    ? `<dl class="qa">${answered.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>`
-    : "";
-  pauseBox.innerHTML = `
-    <section class="pause fade" aria-labelledby="pause-title">
-      <p class="label">Clarification</p>
-      <h2 id="pause-title">The scout needs a detail before it searches</h2>
-      ${previous}
-      <form id="pause-form">
-        ${questions.map((q, i) => `
-          <div class="field">
-            <label for="q${i}">${esc(q)}</label>
-            <input id="q${i}" data-question="${esc(q)}" autocomplete="off" aria-describedby="pause-hint">
-          </div>`).join("")}
-        <p class="hint" id="pause-hint">Leave blank for no preference.</p>
-        <button class="primary" type="submit">Continue</button>
-      </form>
-    </section>`;
-  $("#q0")?.focus({ preventScroll: true });
-  scrollToEl(pauseBox);
-  $("#pause-form").addEventListener("submit", (e) => {
+async function showQuestions(questions) {
+  const previous = answered.length ? `<dl class="qa">${answered.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>` : "";
+  await openScene(`
+    <p class="label">Paused · clarification</p>
+    <h2 id="scene-title">The scout needs a detail before it searches</h2>
+    ${previous}
+    <form id="pause-form">
+      ${questions.map((q, i) => `<div class="field"><label for="q${i}">${esc(q)}</label>
+        <input id="q${i}" data-question="${esc(q)}" autocomplete="off" maxlength="200" aria-describedby="pause-hint"></div>`).join("")}
+      <p class="hint" id="pause-hint">Leave blank for no preference.</p>
+      <button class="primary" type="submit">Continue</button>
+    </form>`);
+  $("#q0")?.focus();
+  $("#pause-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const answers = {};
-    e.target.querySelectorAll("input").forEach((input) => {
-      const answer = input.value.trim() || "no preference";
-      answers[input.dataset.question] = answer;
-      answered.push([input.dataset.question, answer]);
+    $$("input", e.target).forEach((input) => {
+      const a = input.value.trim() || "no preference";
+      answers[input.dataset.question] = a; answered.push([input.dataset.question, a]);
     });
-    showLoading();
-    setCurrent("ask_user");
+    await leaveScene();
+    Graph.resumeFrom("questions");
     run("/api/resume", { thread_id: threadId, user_id: userId, answers });
   });
 }
 
-function showPlan(plan) {
-  content.innerHTML = "";
+async function showPlan(plan) {
   let titles = [...(plan.titles || [])];
   const place = [plan.location, (plan.country || "").toUpperCase()].filter(Boolean).join(" · ");
-  pauseBox.innerHTML = `
-    <section class="pause fade" aria-labelledby="pause-title">
-      <p class="label">Search plan</p>
-      <h2 id="pause-title">Check the search before the scout fetches postings</h2>
-      <form id="plan-form" novalidate>
-        <div class="field">
-          <label for="title-add">Job titles to search</label>
-          <ul class="chips" id="chips" aria-label="Job titles"></ul>
-          <div class="chip-add">
-            <input id="title-add" autocomplete="off" placeholder="Add a title">
-            <button class="secondary" type="button" id="title-add-btn">Add</button>
-          </div>
-          <p class="field-error" id="titles-error" hidden>Keep at least one title.</p>
-        </div>
-        <div class="row">
-          <div class="field"><label>Location</label><p class="plan-place">${esc(place) || "—"}</p></div>
-          <div class="field">
-            <label for="plan-days">Posted in the last (days)</label>
-            <input id="plan-days" type="number" min="1" max="365" inputmode="numeric" value="${esc(plan.max_days_old ?? 30)}">
-          </div>
-        </div>
-        <button class="primary" type="submit">Looks good, fetch postings</button>
-      </form>
-    </section>`;
-
-  const chips = $("#chips"), addInput = $("#title-add");
-  const draw = () => {
-    chips.innerHTML = titles.map((t, i) => `<li class="chip">${esc(t)}
-      <button type="button" data-remove="${i}" aria-label="Remove ${esc(t)}">×</button></li>`).join("");
-  };
+  await openScene(`
+    <p class="label">Paused · search plan</p>
+    <h2 id="scene-title">Check the search before the scout fetches postings</h2>
+    <form id="plan-form" novalidate>
+      <div class="field">
+        <label for="title-add">Job titles to search</label>
+        <ul class="chips" id="chips" aria-label="Job titles"></ul>
+        <div class="chip-add"><input id="title-add" autocomplete="off" maxlength="80" placeholder="Add a title">
+          <button type="button" id="title-add-btn">Add</button></div>
+        <p class="field-error" id="titles-error" hidden>Keep at least one title.</p>
+      </div>
+      <div class="row">
+        <div class="field"><label>Location</label><p class="plan-place">${esc(place) || "—"}</p></div>
+        <div class="field"><label for="plan-days">Posted in the last (days)</label>
+          <input id="plan-days" type="number" min="1" max="365" inputmode="numeric" value="${esc(plan.max_days_old ?? 30)}"></div>
+      </div>
+      <button class="primary" type="submit">Looks good, fetch postings</button>
+    </form>`);
+  const chips = $("#chips"), input = $("#title-add");
+  const draw = () => (chips.innerHTML = titles.map((t, i) => `<li class="chip">${esc(t)}
+    <button type="button" data-remove="${i}" aria-label="Remove ${esc(t)}">×</button></li>`).join(""));
   const add = () => {
-    const t = addInput.value.trim();
+    const t = input.value.trim().replace(/[<>]/g, "");
     if (t && !titles.some((x) => x.toLowerCase() === t.toLowerCase())) titles.push(t);
-    addInput.value = "";
-    $("#titles-error").hidden = true;
-    draw();
+    input.value = ""; $("#titles-error").hidden = true; draw();
   };
   chips.addEventListener("click", (e) => {
     const i = e.target.dataset?.remove;
     if (i == null) return;
-    titles.splice(Number(i), 1);
-    draw();
-    addInput.focus();
+    titles.splice(Number(i), 1); draw(); input.focus();
   });
   $("#title-add-btn").addEventListener("click", add);
-  addInput.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { e.preventDefault(); add(); }
-  });
-  draw();
-  addInput.focus({ preventScroll: true });
-  scrollToEl(pauseBox);
-
-  $("#plan-form").addEventListener("submit", (e) => {
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  draw(); input.focus();
+  $("#plan-form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (addInput.value.trim()) add();
-    if (!titles.length) {
-      $("#titles-error").hidden = false;
-      addInput.focus();
-      return;
-    }
+    if (input.value.trim()) add();
+    if (!titles.length) { $("#titles-error").hidden = false; input.focus(); return; }
     const days = parseInt($("#plan-days").value, 10);
-    const edited = { titles, max_days_old: Number.isFinite(days) ? days : plan.max_days_old };
-    showLoading();
-    setCurrent("approve_plan");
-    run("/api/resume", { thread_id: threadId, user_id: userId, plan: edited });
+    await leaveScene();
+    Graph.resumeFrom("plan");
+    run("/api/resume", { thread_id: threadId, user_id: userId, plan: { titles, max_days_old: Number.isFinite(days) ? days : plan.max_days_old } });
   });
 }
 
-/* ---------- Brief ---------- */
+/* ====================== 10. Brief renderers ====================== */
+const section = (num, title, body, cls = "") => `<section class="${cls}"><p class="label">${num} · ${title}</p>${body}</section>`;
 
-function section(num, title, body) {
-  return `<section><p class="label">${num} — ${title}</p>${body}</section>`;
-}
-
-function figure(value, label) {
-  const missing = value == null || value === "—";
-  return `<div class="fig"><span class="fig-value">${missing ? "—" : esc(value)}</span>
+function figure(value, label, attrs = "") {
+  const missing = value == null;
+  return `<div class="fig"><span class="fig-value" ${attrs}>${missing ? "—" : esc(value)}</span>
     <span class="fig-label">${esc(label)}${missing ? " · not enough data" : ""}</span></div>`;
 }
 
 function rangeStrip(s, cur) {
   const spread = s.p75 - s.p25 || s.median * 0.25 || 1;
-  const lo = Math.max(0, s.p25 - spread), hi = s.p75 + spread;
-  const x = (v) => ((v - lo) / (hi - lo)) * 100;
+  const lo = Math.max(0, s.p25 - spread), hi = s.p75 + spread, x = (v) => ((v - lo) / (hi - lo)) * 1000;
   const desc = `Middle 50% of disclosed annual pay: ${money(s.p25, cur)} to ${money(s.p75, cur)} ${cur}, median ${money(s.median, cur)}.`;
-  return `
-    <div class="strip">
-      <svg viewBox="0 0 100 40" preserveAspectRatio="none" role="img" aria-label="${esc(desc)}">
-        <line x1="0" x2="100" y1="20" y2="20" stroke="#1B1B1B" stroke-width="1" vector-effect="non-scaling-stroke"/>
-        <line x1="0" x2="0" y1="15" y2="25" stroke="#1B1B1B" vector-effect="non-scaling-stroke"/>
-        <line x1="100" x2="100" y1="15" y2="25" stroke="#1B1B1B" vector-effect="non-scaling-stroke"/>
-        <rect x="${x(s.p25)}" y="12" width="${Math.max(0.5, x(s.p75) - x(s.p25))}" height="16" fill="#1F4D3A"
-          fill-opacity="0.16" stroke="#1F4D3A" stroke-width="1" vector-effect="non-scaling-stroke"/>
-        <line x1="${x(s.median)}" x2="${x(s.median)}" y1="4" y2="36" stroke="#1F4D3A" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+  return `<div class="strip" id="strip">
+      <svg viewBox="0 0 1000 40" preserveAspectRatio="none" role="img" aria-label="${esc(desc)}">
+        <path class="draw" pathLength="1" d="M0,20 H1000" stroke="currentColor" stroke-width="1" fill="none"/>
+        <path class="draw" pathLength="1" d="M0,14 V26 M1000,14 V26" stroke="currentColor" stroke-width="2" fill="none"/>
+        <rect class="band" x="${x(s.p25)}" y="12" width="${Math.max(2, x(s.p75) - x(s.p25))}" height="16" fill="var(--accent)" fill-opacity=".18" stroke="var(--accent)"/>
+        <rect class="tick" x="${x(s.median) - 2}" y="3" width="4" height="34" fill="var(--accent)"/>
       </svg>
-      <span class="med" style="left:${x(s.median)}%">median ${money(s.median, cur)}</span>
-      <span class="lo" style="left:${x(s.p25)}%">p25 ${money(s.p25, cur)}</span>
-      <span class="hi" style="left:${x(s.p75)}%">p75 ${money(s.p75, cur)}</span>
+      <span class="med" style="left:${x(s.median) / 10}%">median ${money(s.median, cur)}</span>
+      <span class="lo" style="left:${x(s.p25) / 10}%">p25 ${money(s.p25, cur)}</span>
+      <span class="hi" style="left:${x(s.p75) / 10}%">p75 ${money(s.p75, cur)}</span>
     </div>
-    <p class="strip-legend num">p25 ${money(s.p25, cur)} · median ${money(s.median, cur)} · p75 ${money(s.p75, cur)}</p>`;
+    <p class="strip-legend">p25 ${money(s.p25, cur)} · median ${money(s.median, cur)} · p75 ${money(s.p75, cur)}</p>`;
 }
 
 function compensation(sal, n, cur) {
   const fromText = sal.n_parsed_from_text ? `, ${sal.n_parsed_from_text} of them read from the description text` : "";
-  const disclosure = `Annual pay in ${esc(cur)}. Based on ${sal.n_with_pay ?? 0} of ${n} postings that disclose pay
-    (${pct(sal.n_with_pay ?? 0, n)}${fromText}); estimated salaries are excluded.`;
-  const body = sal.median != null
-    ? rangeStrip(sal, cur)
-    : `<p>Too few postings disclose pay to draw a range. At least 3 are needed.</p>`;
-  return section("02", "Compensation", `<h3>What the market pays</h3>${body}<p class="note">${disclosure}</p>`);
+  const body = sal.median != null ? rangeStrip(sal, cur) : `<p>Too few postings disclose pay to draw a range. At least 3 are needed.</p>`;
+  return section("02", "Compensation", `<h3>What the market pays</h3>${body}
+    <p class="note">Annual pay in ${esc(cur)}. Based on ${sal.n_with_pay ?? 0} of ${n} postings that disclose pay
+    (${pct(sal.n_with_pay ?? 0, n)}${fromText}); estimated salaries are excluded.</p>`, "r-comp");
+}
+
+function skillBars(list, n) {
+  const top = list.slice(0, 10), max = top[0]?.postings || 1;
+  return `<ul class="bars">${top.map((s, i) => `<li><span>${esc(s.skill)}</span>
+    <span class="track" aria-hidden="true"><span class="fill" style="--w:${(s.postings / max).toFixed(3)};--d:${(i * 0.06).toFixed(2)}s"></span></span>
+    <span class="bar-num">${s.postings} · ${Math.round(s.share * 100)}%</span></li>`).join("")}</ul>`;
 }
 
 function skills(stats, n) {
-  const top = (stats.skills || []).slice(0, 10);
-  if (!top.length) return section("03", "Skills", `<p>No skills could be extracted from these postings.</p>`);
-  const max = top[0].postings;
-  const rows = top.map((s) => `
-    <li><span>${esc(s.skill)}</span>
-      <span class="track" aria-hidden="true"><span class="fill" style="display:block;width:${(s.postings / max) * 100}%"></span></span>
-      <span class="bar-num">${s.postings} · ${Math.round(s.share * 100)}%</span></li>`).join("");
-  return section("03", "Skills", `<h3>What employers ask for</h3><ul class="bars">${rows}</ul>
-    <p class="note">Postings mentioning each skill, out of all ${n} analysed. Variants such as React.js and ReactJS count as one.</p>`);
+  const tech = stats.tech_skills || stats.skills || [], soft = stats.soft_skills || [];
+  if (!tech.length && !soft.length) return section("03", "Skills", `<p>No skills could be extracted from these postings.</p>`);
+  const softList = soft.length ? `<div class="soft"><p class="label">Soft skills, mentioned less precisely</p>
+    <ul>${soft.slice(0, 8).map((s) => `<li>${esc(s.skill)} <span class="num">${Math.round(s.share * 100)}%</span></li>`).join("")}</ul></div>` : "";
+  return section("03", "Skills", `<h3>What employers ask for</h3>${tech.length ? skillBars(tech, n) : ""}${softList}
+    <p class="note">Tech skills: postings mentioning each, out of ${n} analysed, counted once per posting with variants merged.</p>`, "r-skills");
 }
 
 function demand(stats) {
-  const d = stats.demand || {}, count = d.count || 0;
-  const employers = (d.top_employers || []).map(([name, c]) =>
-    `<li><span class="name">${esc(name)}</span><span class="num">${c}</span></li>`).join("");
-  return section("04", "Demand", `
-    <div class="cols">
+  const d = stats.demand || {}, count = d.count || 0, levels = Object.entries(stats.seniority || {});
+  const employers = (d.top_employers || []).map(([name, c]) => `<li><span class="name">${esc(name)}</span><span class="num">${c}</span></li>`).join("");
+  const mix = levels.length ? `<div><dt>Seniority mix</dt><dd class="num">${levels.map(([k, v]) => `${esc(k)} ${v}`).join(" · ")}</dd></div>` : "";
+  return section("04", "Demand", `<div class="cols">
       <div><h3>Who is hiring</h3>${employers ? `<ol class="ranked">${employers}</ol>` : "<p>No employer names in the data.</p>"}</div>
       <div><h3>How recent</h3><dl class="facts">
-        <div><dt>Postings found</dt><dd class="num">${count}</dd></div>
+        <div><dt>Postings analysed</dt><dd class="num">${count}</dd></div>
         <div><dt>Posted in last 7 days</dt><dd class="num">${d.posted_last_7d ?? 0} · ${pct(d.posted_last_7d ?? 0, count)}</dd></div>
         <div><dt>Posted in last 30 days</dt><dd class="num">${d.posted_last_30d ?? 0} · ${pct(d.posted_last_30d ?? 0, count)}</dd></div>
-      </dl></div>
-    </div>`);
+        ${mix}</dl></div></div>`);
 }
 
-function insights(list) {
-  const rows = list.map((i) => `
-    <tr><td data-label="Dimension">${esc(i.dimension)}</td><td data-label="Finding">${esc(i.text)}</td>
-      <td data-label="Confidence"><span class="conf ${esc(i.confidence.toLowerCase())}">${esc(i.confidence)}</span></td>
-      <td class="n num" data-label="Postings">${i.postings_count}</td></tr>`).join("");
-  return section("05", "Findings", `
-    <div class="table-wrap"><table>
-      <thead><tr><th scope="col">Dimension</th><th scope="col">Finding</th><th scope="col">Confidence</th><th scope="col" class="n">Postings</th></tr></thead>
-      <tbody>${rows || `<tr><td colspan="4">No findings.</td></tr>`}</tbody>
-    </table></div>
-    <p class="note">Confidence comes from the number of postings behind each finding: High ≥30, Medium 10–29, Low &lt;10.</p>`);
+function findings(list) {
+  const rows = list.map((i) => `<tr><td data-label="Dimension">${esc(i.dimension)}</td><td data-label="Finding" class="dec">${esc(i.text)}</td>
+    <td data-label="Confidence"><span class="conf ${esc(i.confidence.toLowerCase())}">${esc(i.confidence)}</span></td>
+    <td class="n num" data-label="Postings">${i.postings_count}</td></tr>`).join("");
+  return section("05", "Findings", `<div class="table-wrap"><table>
+    <thead><tr><th scope="col">Dimension</th><th scope="col">Finding</th><th scope="col">Confidence</th><th scope="col" class="n">Postings</th></tr></thead>
+    <tbody>${rows || `<tr><td colspan="4">No findings.</td></tr>`}</tbody></table></div>
+    <p class="note">Confidence comes from the number of postings behind each finding: High ≥30, Medium 10–29, Low &lt;10.</p>`, "r-findings");
 }
 
 function recommendations(rec) {
   const band = rec.salary_band || {};
-  const bandText = band.min == null && band.max == null
-    ? "Not enough data to recommend a band"
+  const bandText = band.min == null && band.max == null ? "Not enough data to recommend a band"
     : `<span class="num">${money(band.min, band.currency)} – ${money(band.max, band.currency)}</span> ${esc(band.currency)} a year`;
-  return section("06", "Recommendations", `
-    <dl class="rec">
-      <dt>Advertise as</dt><dd>${esc(rec.job_title)}</dd>
-      <dt>Salary band</dt><dd>${bandText}</dd>
-      <dt>Lead the JD with</dt><dd>${esc((rec.lead_skills || []).join(", ")) || "—"}</dd>
-    </dl>`);
+  return section("06", "Recommendations", `<dl class="rec">
+    <dt>Advertise as</dt><dd>${esc(rec.job_title)}</dd><dt>Salary band</dt><dd>${bandText}</dd>
+    <dt>Lead the JD with</dt><dd>${esc((rec.lead_skills || []).join(", ")) || "—"}</dd></dl>`);
 }
 
 function evidence(postings, n) {
   if (!postings.length) return section("07", "Evidence", "<p>No postings were found.</p>");
-  const items = postings.map((p) => {
+  const items = postings.map((p, i) => {
     const url = safeUrl(p.url), title = esc(p.title || "Untitled posting");
-    const parts = [url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${title}</a>` : title,
-      esc(p.company), esc(p.location), p.salary ? `<span class="num">${esc(p.salary)}</span>` : ""].filter(Boolean);
-    return `<li>${parts.join(' <span class="sep">—</span> ')}</li>`;
+    const parts = [url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${title}</a>` : title, esc(p.company), esc(p.location),
+      p.salary ? `<span class="num">${esc(p.salary)}</span>` : ""].filter(Boolean);
+    return `<li id="posting-${i + 1}">${parts.join(' <span class="sep">—</span> ')}</li>`;
   }).join("");
-  return section("07", "Evidence", `<details><summary>Sample postings (${postings.length} of ${n})</summary>
-    <ol class="postings">${items}</ol></details>`);
+  return section("07", "Evidence", `<details><summary>Sample postings (${postings.length} of ${n})</summary><ol class="postings">${items}</ol></details>`);
 }
 
 function runNotes(notes, errors) {
@@ -828,80 +1398,311 @@ function runNotes(notes, errors) {
     ${qa.length ? `<dl class="qa">${qa.map(([q, a]) => `<dt>${esc(q)}</dt><dd>${esc(a)}</dd>`).join("")}</dl>` : "<p>No clarifying questions were needed.</p>"}
     <p>Postings analysed: <span class="num">${notes.postings_analysed}</span></p>
     ${notes.assumptions?.length ? `<p class="label">Assumptions and steps</p>${list(notes.assumptions)}` : ""}
-    ${errors.length ? `<p class="label">Warnings</p>${list(errors, "warn")}` : ""}
-  </div>`);
+    ${errors.length ? `<p class="label">Warnings</p>${list(errors, "warn-text")}` : ""}</div>`);
 }
 
-function renderBrief(ev) {
-  const { brief, stats, postings = [], meta = {}, errors = [] } = ev;
-  const n = stats.postings_analysed ?? brief.run_notes.postings_analysed ?? 0;
-  const sal = stats.salary || {};
-  const cur = sal.currency || brief.recommendations.salary_band.currency || "";
-  const range = meta.date_from ? `${fmtDate(meta.date_from)} – ${fmtDate(meta.date_to)}` : "dates unavailable";
+function badges(stats, grounding) {
+  const out = [];
+  if (grounding?.checked != null) {
+    const ok = grounding.checked === grounding.grounded;
+    out.push(`<span class="badge ${ok ? "good" : "warn"}">${grounding.grounded}/${grounding.checked} numbers verified</span>`);
+  }
+  const t = stats.trend;
+  const chip = (v, what) => `<span class="badge ${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : "−"}${Math.abs(v)}% ${what} vs last run</span>`;
+  if (t?.postings_delta_pct != null) out.push(chip(t.postings_delta_pct, "postings"));
+  if (t?.median_delta_pct != null) out.push(chip(t.median_delta_pct, "median pay"));
+  return out.length ? `<div class="badges">${out.join("")}</div>` : "";
+}
 
-  pauseBox.innerHTML = "";
-  content.innerHTML = `<div class="fade">
-    ${n < 30 ? `<p class="notice">Thin evidence — treat figures as directional.</p>` : ""}
-    <section>
-      <h2 class="memo-title">${esc(meta.role)}, ${esc(meta.location)}</h2>
+function telemetryFooter(t, notes) {
+  if (!t || !t.total_ms) return "";
+  const sources = {};
+  (notes || []).forEach((n) => [...String(n).matchAll(/(\w+) \((\d+)\)/g)].forEach(([, k, v]) => { if (/^Sources:/.test(n)) sources[k] = (sources[k] || 0) + Number(v); }));
+  const src = Object.entries(sources).map(([k, v]) => `${k} ${v}`).join(", ") || "cache";
+  return `<footer class="telemetry" aria-label="Run telemetry">
+    <span><b>Duration</b>${(t.total_ms / 1000).toFixed(1)}s</span><span><b>LLM calls</b>${t.llm_calls ?? 0}</span>
+    <span><b>Tokens</b>${((t.tokens_in || 0) + (t.tokens_out || 0)).toLocaleString("en-IN")}</span>
+    <span><b>Est. cost</b>$${(t.total_cost_usd || 0).toFixed(4)}</span><span><b>Job API calls</b>${t.api_calls ?? 0}</span>
+    <span><b>Sources</b>${esc(src)}</span></footer>`;
+}
+
+function renderBrief(ev, { archived = false } = {}) {
+  const { brief, stats = {}, postings = [], meta = {}, errors = [] } = ev;
+  const n = stats.postings_analysed ?? brief.run_notes?.postings_analysed ?? 0;
+  const sal = stats.salary || {}, cur = sal.currency || brief.recommendations?.salary_band?.currency || "";
+  const range = meta.date_from ? `${fmtDate(meta.date_from)} – ${fmtDate(meta.date_to)}` : "dates unavailable";
+  const grounding = ev.grounding || brief.grounding, telemetry = ev.telemetry || brief.telemetry;
+  const el = $("#brief");
+  el.hidden = false;
+  el.innerHTML = `
+    <section class="r-head">
+      ${n < 30 ? `<p class="notice">Thin evidence: treat figures as directional</p>` : ""}
+      ${archived ? `<p class="notice">Saved run from ${esc(fmtDate(archived))}</p>` : ""}
+      <h2 class="b-title" id="b-title">${esc(meta.role)}, ${esc(meta.location)}</h2>
       <p class="meta">${n} postings analysed · ${range} · ${esc(cur)} · annual</p>
+      ${badges(stats, grounding)}
     </section>
     ${section("01", "Outlook", `
-      <div class="outlook">
-        <span class="stamp ${OUTLOOK_CLASS[brief.hiring_outlook] || ""}">${esc(brief.hiring_outlook)}</span>
-        <p>${esc(brief.outlook_reason)}</p>
-      </div>
+      <div class="outlook"><span class="stamp ${OUTLOOK[brief.hiring_outlook] || ""}" id="stamp">${esc(brief.hiring_outlook)}</span>
+        <p>${esc(brief.outlook_reason)}</p></div>
       <p class="summary">${esc(brief.summary)}</p>
       <div class="figures">
-        ${figure(n, "Relevant postings")}
-        ${figure(sal.median != null ? money(sal.median, cur) : null, `Median salary, ${cur}`)}
-        ${figure(sal.p25 != null ? `${money(sal.p25, cur)}–${money(sal.p75, cur)}` : null, "Middle 50% range")}
-        ${figure(n ? pct(sal.n_with_pay ?? 0, n) : null, "Postings disclosing pay")}
-      </div>`)}
+        ${figure(n, "Relevant postings", `data-count="${n}"`)}
+        ${figure(sal.median != null ? money(sal.median, cur) : null, `Median salary, ${cur}`, sal.median != null ? `data-count="${sal.median}" data-cur="${esc(cur)}"` : "")}
+        ${figure(sal.p25 != null ? `${money(sal.p25, cur)}–${money(sal.p75, cur)}` : null, "Middle 50% range", 'data-decode="1"')}
+        ${figure(n ? pct(sal.n_with_pay ?? 0, n) : null, "Postings disclosing pay", n ? `data-count="${Math.round(((sal.n_with_pay ?? 0) / n) * 100)}" data-suffix="%"` : "")}
+      </div>`, "r-outlook")}
     ${compensation(sal, n, cur)}
     ${skills(stats, n)}
     ${demand(stats)}
-    ${insights(brief.insights || [])}
-    ${recommendations(brief.recommendations)}
+    ${findings(brief.insights || [])}
+    ${recommendations(brief.recommendations || {})}
     ${evidence(postings, n)}
-    ${runNotes(brief.run_notes, errors)}
+    ${runNotes(brief.run_notes || {}, errors)}
     <div class="actions">
-      <button class="secondary" type="button" data-action="json">Download JSON</button>
-      <button class="secondary" type="button" data-action="md">Download Markdown</button>
-      <button class="secondary" type="button" data-action="copy">Copy summary</button>
+      <button type="button" data-action="json">Download JSON</button>
+      <button type="button" data-action="md">Download Markdown</button>
+      <button type="button" data-action="copy">Copy summary</button>
+      <button type="button" data-action="jd" ${threadId ? "" : "disabled title='Run this again to draft a JD'"}>Draft a job description</button>
+      <button type="button" class="primary" data-action="chat" ${threadId ? "" : "disabled title='Run this again to ask questions'"}>Ask the market</button>
     </div>
-  </div>`;
+    ${telemetryFooter(telemetry, brief.run_notes?.assumptions)}`;
+  choreograph(el);
+  scrollToEl(el);
+}
+
+// Scroll-driven reveal: each section resolves from pixels as it enters; data pieces animate what they mean
+function choreograph(root) {
+  const sections = $$("section", root);
+  if (!motion.full) { sections.forEach((s) => s.classList.add("fade-in")); finishVisuals(root, true); return; }
+  sections.forEach((s) => s.classList.add("px-pending"));
+  sections.forEach((s, i) => onEnter(s, async () => {
+    if (i === 0) Pixel.decode($("#b-title"), $("#b-title").textContent);
+    await Pixel.reveal(s);
+    if (s.classList.contains("r-outlook")) slamStamp();
+    $$("[data-count]", s).forEach((f) => Pixel.count(f, Number(f.dataset.count), {
+      format: f.dataset.cur ? (v) => money(v, f.dataset.cur) : (v) => Math.round(v) + (f.dataset.suffix || "") }));
+    $$("[data-decode]", s).forEach((f) => Pixel.decode(f, f.textContent));
+    if (s.classList.contains("r-comp")) $("#strip", s)?.classList.add("drawn");
+    if (s.classList.contains("r-skills")) $$(".bars", s).forEach((b) => b.classList.add("grown"));
+    if (s.classList.contains("r-findings")) $$("td.dec", s).forEach((td, k) => setTimeout(() => Pixel.decode(td, td.textContent, { duration: 700 }), k * 120));
+  }));
+}
+function finishVisuals(root) {
+  $("#strip", root)?.classList.add("drawn");
+  $$(".bars", root).forEach((b) => b.classList.add("grown"));
+}
+function slamStamp() {
+  const stamp = $("#stamp");
+  if (!stamp || !G || !motion.full) return;
+  G.fromTo(stamp, { scale: 2.2, opacity: 0, rotate: -8 }, { scale: 1, opacity: 1, rotate: -1.5, duration: 0.26, ease: "power4.in",
+    onComplete: () => G.fromTo("#brief", { x: -2 }, { x: 2, duration: 0.03, repeat: 3, yoyo: true, ease: "none", clearProps: "x" }) });
+}
+function onEnter(el, fn) {
+  if (window.ScrollTrigger) { ScrollTrigger.create({ trigger: el, start: "top 88%", once: true, onEnter: fn }); return; }
+  const io = new IntersectionObserver((entries) => entries.forEach((e) => { if (e.isIntersecting) { io.disconnect(); fn(); } }), { rootMargin: "0px 0px -12% 0px" });
+  io.observe(el);
 }
 
 function download(text, filename, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = Object.assign(document.createElement("a"), { href: url, download: filename });
-  a.click();
-  URL.revokeObjectURL(url);
+  Object.assign(document.createElement("a"), { href: url, download: filename }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-content.addEventListener("click", async (e) => {
-  const action = e.target.dataset?.action;
+$("#brief").addEventListener("click", async (e) => {
+  const action = e.target.closest("[data-action]")?.dataset.action;
   if (!action || !result) return;
   const name = slug(`${result.meta.role}-${result.meta.location}`) || "brief";
-  if (action === "json") download(JSON.stringify(result.brief, null, 2), `${name}.json`, "application/json");
+  if (action === "json") download(JSON.stringify({ ...result.brief, telemetry: result.telemetry || result.brief.telemetry }, null, 2), `${name}.json`, "application/json");
   if (action === "md") download(result.markdown, `${name}.md`, "text/markdown");
   if (action === "copy") {
-    try {
-      await navigator.clipboard.writeText(result.brief.summary);
-      e.target.textContent = "Copied";
-    } catch {
-      e.target.textContent = "Copy failed";
-    }
+    try { await navigator.clipboard.writeText(result.brief.summary); e.target.textContent = "Copied"; }
+    catch { e.target.textContent = "Copy failed"; }
     setTimeout(() => (e.target.textContent = "Copy summary"), 1600);
   }
+  if (action === "chat") openDrawer();
+  if (action === "jd") openJD();
 });
 
-window.addEventListener("beforeprint", () => document.querySelectorAll("details").forEach((d) => (d.open = true)));
+/* ====================== 11. Chat drawer ====================== */
+function openDrawer() {
+  const d = $("#drawer");
+  d.classList.add("open"); d.setAttribute("aria-hidden", "false");
+  setTimeout(() => $("#question").focus(), 50);
+}
+function closeDrawer() {
+  const d = $("#drawer");
+  d.classList.remove("open"); d.setAttribute("aria-hidden", "true");
+  $("[data-action='chat']")?.focus();
+}
+$("#drawer-close").addEventListener("click", closeDrawer);
+addEventListener("keydown", (e) => { if (e.key === "Escape" && $("#drawer").classList.contains("open")) closeDrawer(); });
+$("#chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("#question"), question = input.value.trim().replace(/[<>]/g, "");
+  if (!question || !threadId) return;
+  input.value = "";
+  const box = $("#messages");
+  box.insertAdjacentHTML("beforeend", `<div class="msg q">${esc(question)}</div>`);
+  const msg = document.createElement("div");
+  msg.className = "msg a";
+  msg.innerHTML = `<p class="mono">Reading the postings…</p>`;
+  box.appendChild(msg);
+  box.scrollTop = box.scrollHeight;
+  const button = $("#chat-form button"); button.disabled = true;
+  try {
+    await streamEvents("/api/chat", { thread_id: threadId, user_id: userId, question }, (ev) => {
+      if (ev.type === "answer") { msg.innerHTML = "<p></p>"; Pixel.type($("p", msg), ev.text, { speed: 14 }).then(() => (box.scrollTop = box.scrollHeight)); }
+      else if (ev.type === "citations" && ev.items.length) {
+        msg.insertAdjacentHTML("beforeend", `<ul class="cites">${ev.items.map((c) => {
+          const url = safeUrl(c.url), text = `${c.id} ${c.title || ""} · ${c.company || ""}`;
+          return `<li>${url ? `<a class="cite" href="${esc(url)}" target="_blank" rel="noopener">${esc(text)}</a>` : `<span class="cite">${esc(text)}</span>`}</li>`;
+        }).join("")}</ul>`);
+      } else if (ev.type === "grounding") msg.insertAdjacentHTML("beforeend", `<p class="g">${ev.grounded}/${ev.checked} numbers verified against the data</p>`);
+      else if (ev.type === "error") msg.innerHTML = `<p class="warn-text">${esc(ev.message)}</p>`;
+    });
+  } catch (err) { msg.innerHTML = `<p class="warn-text">${esc(err.message)}</p>`; }
+  button.disabled = false;
+  box.scrollTop = box.scrollHeight;
+});
+
+/* ====================== 12. JD modal ====================== */
+let jdMarkdown = "";
+function markdownToHtml(md) {
+  const out = [];
+  let list = false;
+  for (const raw of md.split("\n")) {
+    const line = esc(raw.trim()).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+    if (line.startsWith("- ")) { if (!list) { out.push("<ul>"); list = true; } out.push(`<li>${line.slice(2)}</li>`); continue; }
+    if (list) { out.push("</ul>"); list = false; }
+    if (line.startsWith("## ")) out.push(`<h4>${line.slice(3)}</h4>`);
+    else if (line.startsWith("# ")) out.push(`<h3>${line.slice(2)}</h3>`);
+    else if (line) out.push(`<p>${line}</p>`);
+  }
+  if (list) out.push("</ul>");
+  return out.join("");
+}
+async function openJD() {
+  const modal = $("#jd-modal"), body = $("#jd-body");
+  body.innerHTML = `<p class="mono" id="jd-wait">DRAFTING JOB DESCRIPTION</p>`;
+  modal.showModal();
+  const loader = setInterval(() => Pixel.decode($("#jd-wait"), "DRAFTING JOB DESCRIPTION", { duration: 700 }), 900);
+  try {
+    const res = await fetch("/api/jd", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ thread_id: threadId, user_id: userId }) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || `The server returned ${res.status}.`);
+    jdMarkdown = data.markdown;
+    const g = data.grounding || {};
+    body.innerHTML = markdownToHtml(jdMarkdown) + `<p class="note">${g.grounded ?? 0}/${g.checked ?? 0} numbers verified against the stats` +
+      (g.removed ? `; ${g.removed} unsupported line(s) removed` : "") + ". Skills and pay come from the computed stats.</p>";
+    Pixel.reveal(body);
+  } catch (err) { body.innerHTML = `<p class="warn-text">${esc(err.message)}</p>`; }
+  clearInterval(loader);
+}
+$("#jd-close").addEventListener("click", () => $("#jd-modal").close());
+$("#jd-copy").addEventListener("click", async (e) => {
+  try { await navigator.clipboard.writeText(jdMarkdown); e.target.textContent = "Copied"; } catch { e.target.textContent = "Copy failed"; }
+  setTimeout(() => (e.target.textContent = "Copy"), 1500);
+});
+$("#jd-download").addEventListener("click", () => jdMarkdown && download(jdMarkdown, `${slug(result?.meta?.role || "job")}-jd.md`, "text/markdown"));
+
+/* ====================== 13. History strip ====================== */
+// Full briefs are kept on this device (last 8); the server's history adds runs from anywhere, as summaries
+const RUN_STORE = "tms-runs";
+const CITY_ALIASES = { bengaluru: "bangalore", gurugram: "gurgaon", bombay: "mumbai", "new delhi": "delhi" };
+const normRole = (s) => String(s || "").toLowerCase().replace(/[^\w\s+#]/g, " ").split(/\s+/).filter(Boolean).join(" ");
+const normCity = (s) => { const c = String(s || "").split(",")[0].toLowerCase().replace(/[^\w\s]/g, " ").split(/\s+/).filter(Boolean).join(" "); return CITY_ALIASES[c] || c; };
+const storedRuns = () => { try { return JSON.parse(localStorage.getItem(RUN_STORE)) || []; } catch { return []; } };
+
+function remember(ev) {
+  const entry = { key: `${normRole(ev.meta?.role)}|${normCity(ev.meta?.location)}`, saved_at: new Date().toISOString(), thread_id: threadId, ev };
+  let runs = [entry, ...storedRuns().filter((r) => r.key !== entry.key)].slice(0, 8);
+  while (runs.length) {
+    try { localStorage.setItem(RUN_STORE, JSON.stringify(runs)); break; } catch { runs = runs.slice(0, -1); }
+  }
+  loadHistory();
+}
+
+async function loadHistory() {
+  let server = [];
+  try { server = (await (await fetch("/api/history?limit=12")).json()).runs || []; } catch { server = []; }
+  const local = storedRuns();
+  const cards = local.map((r) => ({ role: r.ev.meta.role, location: r.ev.meta.location, outlook: r.ev.brief.hiring_outlook,
+    postings: r.ev.stats?.postings_analysed, at: r.saved_at, local: r }));
+  for (const row of server) {
+    if (local.some((r) => r.key === `${row.role_norm}|${row.location_norm}`)) continue;
+    cards.push({ role: row.role_norm, location: row.location_norm, outlook: row.outlook, postings: row.postings, at: row.created_at, row });
+  }
+  cards.sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const box = $("#history"), list = $("#history-cards");
+  box.hidden = !cards.length;
+  list.innerHTML = cards.slice(0, 12).map((c, i) => `<button type="button" class="run-card" data-i="${i}"
+      style="--c:var(--${OUTLOOK[c.outlook] || "muted"})" aria-label="${esc(`${c.role}, ${c.location}: ${c.outlook}, ${c.postings ?? 0} postings`)}">
+      <span class="bar" aria-hidden="true"></span>
+      <span><strong>${esc(c.role)}</strong><span>${esc(c.location)} · ${c.postings ?? 0} postings</span>
+      <span>${esc(c.outlook || "—")} · ${esc(fmtDate(c.at))}</span></span></button>`).join("");
+  list.onclick = (e) => {
+    const card = cards[e.target.closest(".run-card")?.dataset.i];
+    if (!card) return;
+    if (card.local) {
+      result = card.local.ev; threadId = card.local.thread_id;
+      renderBrief(card.local.ev, { archived: card.local.saved_at });
+    } else {
+      renderArchived(card.row);
+    }
+  };
+}
+
+function renderArchived(row) {
+  // The server keeps a summary of each run, not the whole brief
+  result = null; threadId = null;
+  const el = $("#brief"), cur = row.currency || "";
+  el.hidden = false;
+  el.innerHTML = `<section class="r-head"><p class="notice">Summary of a run from ${esc(fmtDate(row.created_at))}</p>
+      <h2 class="b-title">${esc(row.role_norm)}, ${esc(row.location_norm)}</h2>
+      <p class="meta">${row.postings} postings · ${esc(cur)} · annual</p></section>
+    ${section("01", "Outlook", `<div class="outlook"><span class="stamp ${OUTLOOK[row.outlook] || ""}" id="stamp">${esc(row.outlook || "—")}</span></div>
+      <div class="figures">${figure(row.postings, "Relevant postings")}${figure(row.median_salary != null ? money(row.median_salary, cur) : null, `Median salary, ${cur}`)}
+      ${figure(row.disclosed_share != null ? Math.round(row.disclosed_share * 100) + "%" : null, "Postings disclosing pay")}</div>`, "r-outlook")}
+    ${row.top_skills?.length ? section("02", "Skills", `<h3>Top tech skills</h3><ul class="bars">${row.top_skills.map((s, i) => `<li><span>${esc(s.skill)}</span>
+      <span class="track"><span class="fill" style="--w:${s.share};--d:${i * 0.06}s"></span></span><span class="bar-num">${Math.round(s.share * 100)}%</span></li>`).join("")}</ul>`, "r-skills") : ""}
+    <div class="actions"><button type="button" id="rerun">Run this again for the full brief</button></div>
+    ${telemetryFooter(row.telemetry, [])}`;
+  $("#rerun").addEventListener("click", () => { $("#role").value = row.role_norm; $("#location").value = row.location_norm; scrollToEl($("#request")); $("#role").focus(); });
+  choreograph(el);
+  scrollToEl(el);
+}
+
+/* ====================== 14. Smooth scroll and start ====================== */
+let lenis = null;
+if (window.Lenis && motion.full) {
+  lenis = new Lenis({ lerp: 0.12 });
+  if (G && window.ScrollTrigger) {
+    lenis.on("scroll", ScrollTrigger.update);
+    G.ticker.add((t) => lenis.raf(t * 1000));
+    G.ticker.lagSmoothing(0);
+  } else {
+    const raf = (t) => { lenis.raf(t); requestAnimationFrame(raf); };
+    requestAnimationFrame(raf);
+  }
+}
+function scrollToEl(el) {
+  if (!el) return;
+  if (lenis) lenis.scrollTo(el, { offset: -16, duration: 1.1 });
+  else el.scrollIntoView({ behavior: motion.full ? "smooth" : "auto", block: "start" });
+}
+
+addEventListener("beforeprint", () => {
+  $$("details").forEach((d) => (d.open = true));
+  $$(".px-pending").forEach((s) => s.classList.remove("px-pending"));
+  finishVisuals($("#brief"));
+});
 $("#today").textContent = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
-placeRunLog();
-updateLogToggle();
-showEmpty();
+setTheme(document.documentElement.dataset.theme || "night");
+reduceMQ.addEventListener("change", () => Film.start());
+loadHistory();
+Intro.play();
 </script>
 </body>
 </html>

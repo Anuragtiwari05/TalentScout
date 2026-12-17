@@ -32,6 +32,26 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 - Telemetry (time, tokens, cost per node), run history, rate limits and a prompt-injection guard.
 - Evals with a CI gate, an MCP server for Claude Desktop, and Docker.
 
+## What's new (Phase 3)
+
+- The web page was rebuilt as a dark, cinematic page with pixel-art details. A paper mode keeps the old light look,
+  and printing always uses it. See [Design](#design).
+- **Live agent graph:** the real LangGraph nodes light up as `step` events arrive. Broadening loops show "retry 1/2",
+  the analyse_batch nodes fan out in parallel and join again, and paused nodes pulse amber. A side ticker shows
+  elapsed time, then LLM calls, tokens and estimated cost when the run ends.
+- **Ask the market** drawer (`/api/chat`) with cited postings, a JD modal (`/api/jd`) with copy and download, a strip
+  of recent runs (`/api/history` plus briefs saved in the browser), and a telemetry footer on every brief.
+- The backend API did not change. It is still one HTML file, with GSAP, ScrollTrigger and Lenis loaded from jsDelivr.
+
+Screenshots to add (placeholders for now):
+
+| File | Shows |
+|---|---|
+| `docs/screenshots/intro.gif` | The intro: letterbox, decoding title, drifting pixel postings |
+| `docs/screenshots/live-graph.gif` | A run on the live graph, with parallel batches and a broaden loop |
+| `docs/screenshots/brief.png` | The brief after the scroll reveal |
+| `docs/screenshots/chat.png` | The Ask the market drawer with citation chips |
+
 ## What's new (Phase 2)
 
 - `POST /api/chat` and a CLI follow-up loop: BM25 retrieval (`rank_bm25`) over the run's postings, answers from the fast Groq model.
@@ -330,6 +350,30 @@ docker compose --profile db up --build    # plus a local Postgres; set DATABASE_
 The image is `python:3.12-slim` running uvicorn as a non-root user.
 
 Deploying: see [DEPLOY.md](DEPLOY.md).
+
+## Design
+
+The direction is "a late-night market terminal meets a film title sequence". The aim is a tool that feels like
+watching a market being read, not a dashboard template.
+
+- **Palette:** near-black `#0B0B0A`, warm paper text `#EDE8DC`, muted `#8C877C`, hairlines `#26241F`. Phosphor green
+  `#7CF29A` is the only accent, and it is used only for live or verified things. Outlook colours: Favourable `#7CF29A`,
+  Competitive `#F2B84B`, Hard to fill `#F26B4B`. Paper mode brings back the earlier light palette.
+- **Type:** Newsreader for headlines, IBM Plex Sans for body text, IBM Plex Mono for data, and Silkscreen only for small
+  pixel labels and badges. All numbers use tabular figures.
+- **Film texture:** canvas grain at about 3.5% opacity and 12 fps, a vignette, 2% scanlines, and letterbox bars that open
+  on load. The grain stops while the tab is hidden and is turned off in paper mode, on screens up to 480px wide, with
+  data saver on, or with reduced motion.
+- **Pixel engine** (one small module in the page): `reveal` draws a snapshot of an element, then sharpens it through
+  24, 12, 6 and 3 px blocks in about 600 ms. `dissolve` scatters the blocks and lets them fall away. `decode` scrambles
+  text left to right, and `count` counts numbers up in mono with a pixel flicker.
+- **Every animation explains something.** Graph packets show which edge the run took. During fetch, posting cards fall
+  into a bin. After the run they replay with the real counts: kept postings land green, duplicates break into pixels,
+  and other roles are struck out. A pause dims the run and brings the question card in. The outlook stamp lands with a
+  2px shake. The salary strip draws p25 to p75 and then drops the median in. Skill bars grow in rank order.
+- **Accessibility:** with reduced motion there is no intro, no shake and no scramble, only simple fades. The run log and
+  pause card are `aria-live`, every control works from the keyboard with visible focus rings, colours meet AA contrast,
+  and the layout works from 360px to 1440px.
 
 ## Design decisions
 
