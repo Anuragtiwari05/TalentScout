@@ -5,7 +5,7 @@ import re
 from langchain_core.messages import HumanMessage, SystemMessage
 from rank_bm25 import BM25Okapi
 
-from src.llm import get_llm, invoke_with_retry
+from src.llm import NoLLM, get_llm, invoke_with_retry
 from src.utils import (
     DATA_RULE,
     as_data,
@@ -93,6 +93,21 @@ def _messages(question, stats, cards, bad=None):
     return [SystemMessage(system), HumanMessage(text)]
 
 
+def _search_only(index, hits):
+    """Without an LLM, chat is a search: the best-matching postings, cited, with no written answer."""
+    if not hits:
+        return {"answer": NOT_IN_DATA, "citations": [],
+                "grounding": {"checked": 0, "grounded": 0, "regenerated": False, "removed_sentences": 0}}
+    lines = []
+    for i in hits[:4]:
+        p = index.postings[i]
+        pay = f" ({p['salary_text']})" if p.get("salary_text") else ""
+        lines.append(f"[P{i + 1}] {p.get('title') or 'Untitled'} at {p.get('company') or 'an unnamed company'}{pay}")
+    answer = "No LLM key is set, so this is a search rather than a written answer. Closest postings: " + "; ".join(lines) + "."
+    return {"answer": answer, "citations": _citations(answer, index, set(hits)),
+            "grounding": {"checked": 0, "grounded": 0, "regenerated": False, "removed_sentences": 0}}
+
+
 def _citations(answer, index, allowed):
     refs, items = [], []
     for n in _CITE.findall(answer):
@@ -116,7 +131,10 @@ def answer_question(values, question, llm=None):
         return {"answer": "Please ask a question.", "citations": [],
                 "grounding": {"checked": 0, "grounded": 0, "regenerated": False, "removed_sentences": 0}}
 
-    llm = llm or get_llm(fast=True)
+    try:
+        llm = llm or get_llm(fast=True)
+    except NoLLM:
+        return _search_only(index, hits)
     ground = grounding_values(stats, [str(c) for c in cards])
     answer = _CITE.sub(lambda m: f"[P{m.group(1)}]", invoke_with_retry(llm, _messages(question, stats, cards)).content.strip())
     bad = unverified_numbers(answer, ground)

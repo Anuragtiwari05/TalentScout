@@ -16,7 +16,7 @@ except ImportError:
     from mcp.server.fastmcp import FastMCP as Server  # mcp 1.x
 
 from src import history
-from src.config import REQUIRED_KEYS, get_required
+from src.config import setup_problem
 from src.graph import build_graph
 
 # Keep MCP calls short: a client waits for the whole run
@@ -63,8 +63,9 @@ def scout_market(
     Returns {"status": "needs_clarification", "questions": [...]} when the request is too vague,
     otherwise {"status": "done", "brief": {...}, "stats": {...}}. Takes 1-3 minutes.
     """
-    for key in REQUIRED_KEYS:
-        get_required(key)
+    problem = setup_problem()
+    if problem:
+        raise RuntimeError(problem)
     graph = _graph()
     config = {"configurable": {"thread_id": str(uuid.uuid4()), "user_id": "mcp"}}
     extra = {k: v for k, v in {"seniority": seniority, "currency": currency}.items() if v}

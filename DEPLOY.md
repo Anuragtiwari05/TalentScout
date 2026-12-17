@@ -9,9 +9,9 @@ Add these in Vercel under Project → Settings → Environment Variables:
 
 | Name | Required | Notes |
 |---|---|---|
-| `GROQ_API_KEY` | yes | LLM calls |
-| `RAPIDAPI_KEY` | yes | JSearch, the main job source |
-| `JOBSPIPE_API_KEY` | no | Fallback job source when JSearch returns under 20 postings, and on every retry |
+| `JOBSPIPE_API_KEY` | one job source is needed | JobsPipe; the only source when `RAPIDAPI_KEY` isn't set |
+| `RAPIDAPI_KEY` | no | JSearch, the main source when set; JobsPipe then fills in under 20 postings and on retries |
+| `GROQ_API_KEY` | no | LLM steps; without it every step uses rules and the brief is built from templates |
 | `DATABASE_URL` | yes on Vercel | Neon connection string (the `-pooler` host). Without it, a paused run can't be resumed by another instance |
 | `GROQ_MODEL` | no | Defaults to `llama-3.3-70b-versatile` |
 | `GROQ_FAST_MODEL` | no | Defaults to `llama-3.1-8b-instant` |

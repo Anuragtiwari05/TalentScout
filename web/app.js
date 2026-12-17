@@ -91,17 +91,38 @@ function stars() {
   addEventListener("resize", () => { size(); draw(performance.now()); });
 }
 
-const globe = createGlobe($("#globe"), { reducedMotion: reduced, lowPower });
+// globe.gl is about 500 KB, so the page doesn't wait for it: the hero shows at once and the globe is loaded
+// (already preloaded by index.html) once the intro has moved. Calls made before then are replayed in order.
+const GLOBE_GL = "https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js";
+const globe = (() => {
+  let real = null;
+  const queue = [];
+  const load = () => {
+    const s = document.createElement("script");
+    s.src = GLOBE_GL;
+    s.onload = () => {
+      real = createGlobe($("#globe"), { reducedMotion: reduced, lowPower });
+      real.assemble();
+      queue.splice(0).forEach(([name, args]) => real[name]?.(...args));
+    };
+    s.onerror = () => $("#globe").classList.add("no-globe");
+    document.head.appendChild(s);
+  };
+  const call = (name) => (...args) => (real ? real[name]?.(...args) : queue.push([name, args]));
+  return { load, focus: call("focus"), mode: call("mode"), batch: call("batch"), results: call("results"), history: call("history") };
+})();
 
 function intro() {
-  globe.assemble();
-  if (!G || reduced) { $("#role").focus({ preventScroll: true }); return; }
+  document.documentElement.classList.remove("intro");
+  if (!G || reduced) { globe.load(); $("#role").focus({ preventScroll: true }); return; }
   const tl = G.timeline({ defaults: { ease: "power3.out" } });
-  tl.from(".topbar", { opacity: 0, y: -12, duration: 0.6 })
-    .from(".hero > div > .eyebrow, .lede", { opacity: 0, y: 16, duration: 0.7, stagger: 0.08 }, 0.5)
-    .from("#hero-title", { opacity: 0, duration: 0.3, onStart: () => decode($("#hero-title"), 1300) }, 1.1)
-    .from(".console", { opacity: 0, y: 46, duration: 0.9 }, 0.9)
+  tl.from(".topbar", { opacity: 0, y: -10, duration: 0.45 })
+    .from(".hero > div > .eyebrow, .lede", { opacity: 0, y: 14, duration: 0.5, stagger: 0.06 }, 0.1)
+    .from("#hero-title", { opacity: 0, duration: 0.2, onStart: () => decode($("#hero-title"), 800) }, 0.15)
+    .from(".console", { opacity: 0, y: 30, duration: 0.6 }, 0.2)
     .add(() => $("#role").focus({ preventScroll: true }));
+  // The globe's script is parsed after the hero has settled, so that work never stutters the intro
+  setTimeout(globe.load, 650);
 }
 
 /* ---------- Mission panel: stages, ticker, run log ---------- */

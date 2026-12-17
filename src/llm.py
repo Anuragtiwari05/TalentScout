@@ -10,7 +10,7 @@ from langchain_core.runnables import RunnableLambda, RunnableWithFallbacks
 from langchain_groq import ChatGroq
 from pydantic import ValidationError
 
-from src.config import GROQ_FAST_MODEL, GROQ_MODEL, get_required
+from src.config import GROQ_FAST_MODEL, GROQ_MODEL, has_key
 from src.utils import record_llm_usage
 
 log = logging.getLogger(__name__)
@@ -65,6 +65,12 @@ def _gemini():
     return ChatGoogleGenerativeAI(model=GEMINI_MODEL, temperature=0, google_api_key=key)
 
 
+class NoLLM(RuntimeError):
+    """No LLM key is set. Callers fall back to their rule-based path instead of reporting an error."""
+
+
+NO_LLM_NOTE = "No LLM key set (GROQ_API_KEY), so this step used rules instead of the LLM."
+
 _build_lock = threading.Lock()
 
 
@@ -78,7 +84,12 @@ def get_llm(fast=False):
 
 @functools.lru_cache(maxsize=2)
 def _build_llm(fast):
-    key = get_required("GROQ_API_KEY")
+    if not has_key("GROQ_API_KEY"):
+        gemini = _gemini()
+        if gemini:
+            return gemini
+        raise NoLLM(NO_LLM_NOTE)
+    key = os.getenv("GROQ_API_KEY", "").strip()
     names = [GROQ_FAST_MODEL, GROQ_MODEL] if fast else [GROQ_MODEL, GROQ_FAST_MODEL]
     # On Vercel the Groq client mustn't retry by itself: it can wait a minute on a 429 before we see it
     retries = 0 if ON_VERCEL else 2

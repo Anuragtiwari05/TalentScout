@@ -1,5 +1,40 @@
 # Changelog
 
+## Every key optional, and a smoother globe
+
+### Run on the keys you have
+- `RAPIDAPI_KEY` and `GROQ_API_KEY` are no longer required. A run only refuses to start when there is no job source at
+  all (neither `JOBSPIPE_API_KEY` nor `RAPIDAPI_KEY`), and the message says so.
+- **No RapidAPI key:** JSearch is skipped without an error, and JobsPipe becomes the only source.
+- **No Groq key:** `get_llm` raises `NoLLM` (or uses Gemini, if `GOOGLE_API_KEY` is set). Every node already had a
+  rule-based fallback; it now uses it quietly, with one run note instead of an error on every step:
+  - no clarifying questions;
+  - a default plan with title variants and a country guessed from the location (`guess_country`: us, gb, else in),
+    where it used to always assume India;
+  - relevance, level and skills from rules and keywords;
+  - the template brief, which is still checked for grounding.
+- **Chat without an LLM:** it returns the best-matching postings, cited. The JD generator already fell back to common
+  phrases.
+- `GET /api/health` now reports which keys are set, as true or false only, so a deploy can be checked from outside.
+- New tests in `tests/test_optional_keys.py` cover: setup needs one job source; `NoLLM`; JobsPipe-only search; and a
+  whole graph run, plus chat, with no LLM and no RapidAPI key.
+
+### Smoother loading
+- **The intro was the main cause of jank.** Tweening `hexPolygonAltitude` makes three-globe rebuild every hexagon's
+  geometry on every frame, and the intro did that 7 times over. Now each country's mesh is built once at its final
+  height. Countries are added 16 at a time, so building the hexagons never blocks a frame for long. Each mesh then
+  flies down by scale and fades in, using one animation loop over transforms only.
+- **The hero no longer waits for globe.gl** (about 500 KB gzipped). globe.gl and the atlas are preloaded, and the script
+  is run after the intro has settled (650 ms), so parsing it doesn't stutter the intro. Calls made before then are
+  queued and replayed.
+- **Fonts no longer block the first paint.** They load in the background with `media="print"` swapped on load. The
+  hero is hidden only for its first frame, with a 2.5 s safety net.
+- **Lighter rendering:**
+  - The intro is shorter: the form is visible and focused after about 0.8 s.
+  - The renderer's pixel ratio is capped at 1.5 (1 on low-power devices).
+  - Bloom loads when the browser is idle and renders at half resolution.
+  - The pause scene's backdrop blur went from 6px to 4px.
+
 ## Redesign: job market globe
 
 The Phase 3 page was rejected and replaced; none of its look was kept. The backend API and NDJSON events are unchanged.

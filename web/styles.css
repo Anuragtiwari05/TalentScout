@@ -46,7 +46,9 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 #space .glow { position: absolute; inset: 0;
   background: radial-gradient(circle at var(--gx, 68%) 48%, rgba(79, 227, 255, .13), rgba(79, 227, 255, .04) 28%, transparent 55%); }
 #stars { position: absolute; inset: 0; width: 100%; height: 100%; }
-#globe { position: absolute; top: 0; bottom: 0; right: 0; width: 64vw; }
+#globe { position: absolute; top: 0; bottom: 0; right: 0; width: 64vw; opacity: 0; transition: opacity 1.2s ease; }
+#globe.ready { opacity: 1; }
+.intro .topbar, .intro .hero > div > * { opacity: 0; }
 #globe.no-globe { display: none; }
 #space.dim { filter: brightness(.45) saturate(.7); }
 .globe-tag { transform: translate(14px, -50%); padding: 4px 9px; white-space: nowrap; border-radius: 999px;
@@ -130,7 +132,7 @@ input[aria-invalid="true"] { box-shadow: inset 0 0 0 1px var(--coral); }
 /* ---------- Pause scene ---------- */
 #scene { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 18px; }
 #scene[hidden] { display: none; }
-.scene-backdrop { position: absolute; inset: 0; background: rgba(5, 7, 13, .55); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+.scene-backdrop { position: absolute; inset: 0; background: rgba(5, 7, 13, .62); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .scene-card { position: relative; width: min(560px, 100%); max-height: 88vh; overflow: auto; padding: 26px clamp(18px, 4vw, 30px);
   background: var(--panel-solid); border-radius: var(--r-lg);
   box-shadow: inset 0 0 0 1px rgba(255, 181, 71, .35), 0 0 40px rgba(255, 181, 71, .12), 0 30px 80px rgba(0, 0, 0, .5); }
@@ -287,7 +289,8 @@ dialog::backdrop { background: rgba(5, 7, 13, .6); backdrop-filter: blur(5px); -
 @media (max-width: 1080px) {
   .hero { grid-template-columns: 1fr; min-height: 0; }
   .mission { justify-self: stretch; width: 100%; margin-top: 0; }
-  #globe { width: 100vw; opacity: .5; }
+  #globe { width: 100vw; }
+  #globe.ready { opacity: .5; }
   #space .glow { --gx: 50%; }
 }
 @media (max-width: 760px) {

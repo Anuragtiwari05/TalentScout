@@ -5,6 +5,7 @@
 const C = { cyan: "#4FE3FF", amber: "#FFB547", mint: "#5CF2A6", coral: "#FF6B5B", text: "#E9EEF7" };
 const ATLAS = "https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json";
 const THREE_URL = "https://cdn.jsdelivr.net/npm/three@0.185.1/+esm";
+const LAND_ALPHA = 0.35;
 const BLOOM_URL = "https://cdn.jsdelivr.net/npm/three@0.185.1/examples/jsm/postprocessing/UnrealBloomPass.js/+esm";
 
 // Places the app can fly to without a geocoding API: cities, a few states and regions. Countries come from the atlas.
@@ -106,6 +107,13 @@ export function createGlobe(el, { reducedMotion = false, lowPower = false } = {}
     return OFFLINE;
   }
 
+  // Fewer pixels to fill each frame: sharp enough on retina screens, much smoother
+  const pixelRatio = Math.min(devicePixelRatio || 1, lowPower ? 1 : 1.5);
+  try {
+    world.renderer().setPixelRatio(pixelRatio);
+    world.postProcessingComposer().setPixelRatio?.(pixelRatio);
+  } catch { /* older globe.gl: keep its default */ }
+
   const mat = world.globeMaterial();
   mat.color.set("#070C18");
   if (mat.emissive) mat.emissive.set("#04070F");
@@ -120,12 +128,15 @@ export function createGlobe(el, { reducedMotion = false, lowPower = false } = {}
   addEventListener("resize", () => world.width(el.clientWidth).height(el.clientHeight));
   document.addEventListener("visibilitychange", () => (document.hidden ? world.pauseAnimation() : world.resumeAnimation()));
 
-  // Bloom on bright things only (pins, arcs, rings): the dim land stays under the threshold
+  // Bloom on bright things only (pins, arcs, rings): the dim land stays under the threshold.
+  // Loaded after the intro, when the page is idle, so it never competes with the first animations.
   async function addBloom() {
     if (lowPower || reducedMotion) return;
+    await new Promise((r) => (window.requestIdleCallback ? requestIdleCallback(r, { timeout: 2500 }) : setTimeout(r, 1200)));
     try {
       const [THREE, { UnrealBloomPass }] = await Promise.all([import(THREE_URL), import(BLOOM_URL)]);
-      const pass = new UnrealBloomPass(new THREE.Vector2(el.clientWidth, el.clientHeight), 0.85, 0.55, 0.42);
+      // Half resolution: the glow is soft anyway, and it costs a quarter of the work
+      const pass = new UnrealBloomPass(new THREE.Vector2(el.clientWidth / 2, el.clientHeight / 2), 0.85, 0.55, 0.42);
       const render = pass.render.bind(pass);
       pass.render = (...args) => {
         try { render(...args); } catch (err) { pass.enabled = false; console.warn("Bloom off:", err); }
@@ -140,28 +151,61 @@ export function createGlobe(el, { reducedMotion = false, lowPower = false } = {}
     countries = topoFeatures(topo, "countries").filter((f) => f.properties.name !== "Antarctica");
     countries.forEach((f) => {
       f.c = centroid(f);
-      f.alt = reducedMotion ? 0.006 : 0.12 + Math.random() * 0.5; // scattered above the surface, then assembled
-      f.color = reducedMotion ? rgba(C.cyan, 0.35) : rgba(C.cyan, 0);
+      f.alt = 0.006;
+      // Built invisible, then faded in by assemble(); reduced motion gets the final colour straight away
+      f.color = rgba(C.cyan, reducedMotion ? LAND_ALPHA : 0);
       countryIndex[String(f.properties.name).toLowerCase()] = f;
     });
-    world.hexPolygonsTransitionDuration(0).hexPolygonsData(countries);
-    addBloom();
+    countries.sort((a, b) => a.c.lng - b.c.lng);
+    world.hexPolygonsTransitionDuration(0);
     return true;
   }).catch((err) => { console.warn("Atlas not loaded:", err); return false; });
 
-  // Countries drop onto the sphere in longitude bands, like pixels flying into place
+  const frame = () => new Promise((r) => requestAnimationFrame(r));
+
+  // One animation loop for every country mesh: cheap transforms on finished geometry.
+  // (Tweening hexPolygonAltitude instead would rebuild every hexagon's geometry on every frame.)
+  const flights = [];
+  let flying = false;
+  function fly(mesh, delay) {
+    const from = 1.12 + Math.random() * 0.38;
+    mesh.scale.setScalar(from);
+    flights.push({ mesh, from, start: performance.now() + delay, dur: 900 + Math.random() * 500 });
+    if (flying) return;
+    flying = true;
+    const step = (now) => {
+      for (let i = flights.length - 1; i >= 0; i--) {
+        const f = flights[i], p = Math.min(1, Math.max(0, (now - f.start) / f.dur)), e = 1 - Math.pow(1 - p, 3);
+        f.mesh.scale.setScalar(f.from + (1 - f.from) * e);
+        f.mesh.material.opacity = LAND_ALPHA * Math.min(1, p * 1.6);
+        if (p === 1) flights.splice(i, 1);
+      }
+      if (flights.length) requestAnimationFrame(step); else flying = false;
+    };
+    requestAnimationFrame(step);
+  }
+
+  // Countries are added a few at a time (so building hexagons never blocks a frame for long),
+  // sweeping west to east, and each one flies down onto the sphere as it appears
   async function assemble() {
-    if (!(await ready) || reducedMotion) { idle(); return; }
-    const bands = 7, sorted = [...countries].sort((a, b) => a.c.lng - b.c.lng);
-    const groups = Array.from({ length: bands }, (_, i) => sorted.filter((_, k) => Math.floor((k * bands) / sorted.length) === i));
-    world.hexPolygonsTransitionDuration(1100);
-    for (const group of groups) {
-      group.forEach((f) => { f.alt = 0.006; f.color = rgba(C.cyan, 0.35); });
-      world.hexPolygonAltitude((d) => d.alt).hexPolygonColor((d) => d.color);
-      await new Promise((r) => setTimeout(r, 170));
+    if (mode === "idle") idle(); // hubs and arcs start straight away, while the land builds
+    if (!(await ready)) return;
+    const per = lowPower ? 30 : 16;
+    for (let i = 0; i < countries.length; i += per) {
+      const batch = countries.slice(i, i + per);
+      world.hexPolygonsData(countries.slice(0, i + per));
+      for (let tries = 0; tries < 30 && !batch.every((f) => f.__threeObjHexPolygon); tries++) await frame();
+      if (i === 0) el.classList.add("ready");
+      if (!reducedMotion) {
+        batch.forEach((f) => {
+          const mesh = f.__threeObjHexPolygon;
+          f.color = rgba(C.cyan, LAND_ALPHA); // what any later re-render will use
+          if (mesh?.material) { mesh.material.opacity = 0; fly(mesh, Math.random() * 250); }
+        });
+      }
+      await frame();
     }
-    await new Promise((r) => setTimeout(r, 700));
-    idle();
+    addBloom();
   }
 
   function refreshPoints() {

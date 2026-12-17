@@ -17,8 +17,23 @@ DATABASE_URL = os.getenv("DATABASE_URL", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL") or "llama-3.3-70b-versatile"
 GROQ_FAST_MODEL = os.getenv("GROQ_FAST_MODEL") or "llama-3.1-8b-instant"
 
-# Keys the agent can't run without
-REQUIRED_KEYS = ("GROQ_API_KEY", "RAPIDAPI_KEY")
+# No single key is required any more: JSearch (RAPIDAPI_KEY) and JobsPipe (JOBSPIPE_API_KEY) are each optional,
+# and without GROQ_API_KEY every step uses its rule-based fallback. A run needs at least one job source.
+REQUIRED_KEYS = ()
+JOB_SOURCE_KEYS = ("RAPIDAPI_KEY", "JOBSPIPE_API_KEY")
+
+
+def has_key(name):
+    """True if the key is set to a real value (blank and "PASTE_..." placeholders don't count). Read at call time."""
+    value = os.getenv(name, "").strip()
+    return bool(value) and not value.startswith("PASTE_")
+
+
+def setup_problem():
+    """Why a run can't start, or None. Only a missing job source stops it."""
+    if not any(has_key(k) for k in JOB_SOURCE_KEYS):
+        return "No job source is set up: add JOBSPIPE_API_KEY or RAPIDAPI_KEY to the environment."
+    return None
 
 
 def get_required(name):

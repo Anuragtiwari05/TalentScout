@@ -224,12 +224,17 @@ cp .env.example .env              # then fill it in
 
 | Variable | Needed | What for |
 |---|---|---|
-| `GROQ_API_KEY` | yes | LLM calls |
-| `RAPIDAPI_KEY` | yes | JSearch on RapidAPI |
-| `JOBSPIPE_API_KEY` | recommended | Fallback job source |
+| `JOBSPIPE_API_KEY` | one job source is needed | JobsPipe postings (the only source when there's no RapidAPI key) |
+| `RAPIDAPI_KEY` | optional | JSearch on RapidAPI; when set it's the main source and JobsPipe fills gaps |
+| `GROQ_API_KEY` | optional | LLM steps; without it every step uses its rule-based fallback (see below) |
 | `DATABASE_URL` | optional | Postgres (Neon) for checkpoints, saved preferences and run history; in memory without it |
 | `GOOGLE_API_KEY` | optional | Gemini 2.5 Flash as the last fallback model |
 | `GROQ_MODEL`, `GROQ_FAST_MODEL` | optional | Override the two Groq models |
+
+Without `GROQ_API_KEY` the run still finishes: there are no clarifying questions, the search plan uses title
+variants and a country guessed from the location, relevance, level and skills come from rules and keywords, and the
+brief is written from templates over the computed stats. Chat then returns the best-matching postings, cited, instead
+of a written answer. `GET /api/health` shows which keys are set (yes or no, never the values).
 
 CLI:
 
@@ -331,7 +336,7 @@ Claude Desktop config (`claude_desktop_config.json`); keys can also come from th
     "talent-market-scout": {
       "command": "python",
       "args": ["/absolute/path/to/TalentScout/mcp_server.py"],
-      "env": { "GROQ_API_KEY": "your-groq-key", "RAPIDAPI_KEY": "your-rapidapi-key" }
+      "env": { "JOBSPIPE_API_KEY": "your-jobspipe-key" }
     }
   }
 }

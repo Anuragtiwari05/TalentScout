@@ -19,7 +19,7 @@ from pydantic import BaseModel, field_validator
 
 from src import history, jd
 from src.chat import MAX_QUESTION, answer_question
-from src.config import DATABASE_URL, REQUIRED_KEYS, get_required
+from src.config import DATABASE_URL, has_key, setup_problem
 from src.graph import build_graph
 from src.report import to_markdown
 from src.utils import annual_salary
@@ -274,8 +274,9 @@ def _stream(payload, thread_id, user_id):
     yield _line({"type": "start", "thread_id": thread_id})
     try:
         graph = get_graph()
-        for key in REQUIRED_KEYS:
-            get_required(key)
+        problem = setup_problem()
+        if problem:
+            raise RuntimeError(problem)
     except Exception as e:
         _log_failure(thread_id, "before starting", e)
         yield _line({"type": "error", "message": str(e) or e.__class__.__name__})
@@ -349,7 +350,9 @@ def index():
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "index_found": INDEX.exists(), "db": bool(DATABASE_URL)}
+    # Which keys are configured (yes/no only, never the values), so a deploy can be checked from outside
+    keys = {"llm": has_key("GROQ_API_KEY"), "jsearch": has_key("RAPIDAPI_KEY"), "jobspipe": has_key("JOBSPIPE_API_KEY")}
+    return {"ok": True, "index_found": INDEX.exists(), "db": bool(DATABASE_URL), "keys": keys}
 
 
 @app.get("/api/history")

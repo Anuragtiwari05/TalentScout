@@ -11,6 +11,23 @@ from datetime import datetime, timezone
 from langgraph.errors import GraphInterrupt
 
 COUNTRY_CURRENCY = {"in": "INR", "us": "USD", "gb": "GBP"}
+
+# For the default search plan when there is no LLM to read the location
+_US_PLACES = ("usa", "united states", "america", "new york", "san francisco", "seattle", "austin", "boston", "chicago",
+              "los angeles", "dallas", "houston", "atlanta", "denver", "miami", "washington", "texas", "california",
+              "florida", "remote us", "bay area", "nyc")
+_GB_PLACES = ("uk", "united kingdom", "england", "scotland", "wales", "london", "manchester", "edinburgh", "birmingham",
+              "bristol", "leeds", "glasgow", "cambridge", "oxford")
+
+
+def guess_country(location):
+    """Two-letter country code from a location string: "us", "gb", or "in" (the default market)."""
+    text = f" {re.sub(r'[^a-z ]', ' ', str(location or '').lower())} "
+    if any(f" {p} " in text for p in _US_PLACES) or re.search(r"\b(us|tx|ca|ny|wa|ma|il)\b", text):
+        return "us"
+    if any(f" {p} " in text for p in _GB_PLACES):
+        return "gb"
+    return "in"
 # Fixed rates, good enough for a market brief; update now and then
 FX_TO_INR = {"INR": 1, "USD": 83, "GBP": 105, "EUR": 90}
 

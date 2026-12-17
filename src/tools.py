@@ -10,7 +10,7 @@ from pathlib import Path
 import requests
 from langchain_core.tools import tool
 
-from src.config import JOBSPIPE_API_KEY, get_required
+from src.config import JOBSPIPE_API_KEY, get_required, has_key
 from src.utils import extract_skills_keyword, neutralise_injection, record_api_call, submit_in_context
 
 API_URL = "https://jsearch.p.rapidapi.com/search-v2"  # plain /search returns 404 on this API version
@@ -158,11 +158,11 @@ def _clean(job):
 
 
 def fetch_jsearch(title, location, country="in", max_days_old=30, pages=1):
-    """Up to `pages` pages from JSearch. Returns {"postings", "error"}, never raises."""
-    try:
-        api_key = get_required("RAPIDAPI_KEY")
-    except RuntimeError as e:
-        return {"postings": [], "error": str(e)}
+    """Up to `pages` pages from JSearch. Returns {"postings", "error"}, never raises.
+    Skipped (no postings, no error) when RAPIDAPI_KEY isn't set."""
+    if not has_key("RAPIDAPI_KEY"):
+        return {"postings": [], "error": None, "skipped": True}
+    api_key = get_required("RAPIDAPI_KEY")
 
     params = {
         "query": f"{title} in {location}" if location else title,
@@ -269,6 +269,13 @@ def search_jobs(
     if SIMULATE_API_ERROR:
         return {"postings": [], "total": 0, "sources_used": {}, "error": "Simulated jobs API error (SCOUT_SIMULATE_API_ERROR=1)"}
     backup = None
+    if not has_key("RAPIDAPI_KEY"):
+        # No JSearch key: JobsPipe is the only source
+        only = fetch_jobspipe(title, location, country, max_days_old)
+        if only.get("skipped"):
+            return {"postings": [], "total": 0, "sources_used": {}, "error": "No job source is set up (RAPIDAPI_KEY or JOBSPIPE_API_KEY)."}
+        return {"postings": only["postings"], "total": len(only["postings"]), "sources_used": {"jobspipe": len(only["postings"])},
+                "error": only["error"]}
     if always_fallback:
         # Both sources are wanted anyway, so ask them at the same time
         with ThreadPoolExecutor(max_workers=2) as pool:

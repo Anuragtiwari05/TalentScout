@@ -104,7 +104,7 @@ def test_mcp_scout_market_asks_then_answers(monkeypatch):
 
     fake = FakeLLM()
     monkeypatch.setattr(mcp_server, "_graph", lambda: build_graph(MemorySaver(), InMemoryStore()))
-    monkeypatch.setattr(mcp_server, "REQUIRED_KEYS", ())
+    monkeypatch.setattr(mcp_server, "setup_problem", lambda: None)
     monkeypatch.setattr(nodes, "structured", fake.structured)
     monkeypatch.setattr(nodes, "invoke_with_retry", fake.invoke)
     monkeypatch.setattr(nodes, "get_llm", lambda fast=False: None)

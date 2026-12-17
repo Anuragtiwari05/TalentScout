@@ -11,7 +11,7 @@ from langgraph.types import interrupt
 
 import src.llm
 from src import history
-from src.llm import get_llm, invoke_with_retry, structured
+from src.llm import NoLLM, get_llm, invoke_with_retry, structured
 from src.schemas import (
     ClarityCheck,
     Insight,
@@ -26,6 +26,7 @@ from src.state import AgentState
 from src.tools import dedupe, search_jobs
 from src.utils import (
     COUNTRY_CURRENCY,
+    guess_country,
     FX_TO_INR,
     DATA_RULE,
     SOFT_SKILLS,
@@ -144,6 +145,9 @@ def check_clarity(state: AgentState):
     ]
     try:
         check = structured(get_llm(), ClarityCheck, messages)
+    except NoLLM:
+        return {"needs_clarification": False, "questions": [],
+                "run_notes": ["No LLM key set: the request was used as given, without clarifying questions."]}
     except Exception as e:
         return {
             "needs_clarification": False,
@@ -221,14 +225,15 @@ def plan_search(state: AgentState):
         plan = {
             "titles": title_variants(state["role"], seniority),
             "location": state["location"],
-            "country": "in",
+            "country": guess_country(state["location"]),
             "max_days_old": 30,
             "target_count": 60,
         }
+        why = "No LLM key set" if isinstance(e, NoLLM) else "Search planning failed"
         return {
             "search_plan": {**plan, "pages": 1},
-            "errors": [f"plan_search: {e}"],
-            "run_notes": [f"Search planning failed, used a default plan (titles {plan['titles']}, country 'in')."],
+            "errors": [] if isinstance(e, NoLLM) else [f"plan_search: {e}"],
+            "run_notes": [f"{why}, used a default plan (titles {plan['titles']}, country '{plan['country']}')."],
         }
 
     notes = []
@@ -454,6 +459,8 @@ def analyse_batch(payload: dict):
         else:
             matched, error = [], f"analyse batch {n}: answer ids didn't match the postings"
         items = {p["id"]: item.model_dump(exclude={"id"}) for p, item in matched if item}
+    except NoLLM:
+        error = None  # merge_analysis falls back to rules for every posting
     except Exception as e:
         error = f"analyse batch {n}: {type(e).__name__}: {e}"
     return {"batch_results": [{"batch_no": n, "items": items, "ok": error is None}], "errors": [error] if error else []}
@@ -783,6 +790,8 @@ def write_brief(state: AgentState):
                     replaced = fix_with_templates(draft, ground, templates(stats, hint), titles[0], top_tech,
                                                   stats.get("salary") or {})
             brief = draft
+        except NoLLM:
+            pass  # the brief is built from the stats below; not an error
         except Exception as e:
             new_errors.append(f"write_brief: {e}")
 

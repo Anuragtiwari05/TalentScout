@@ -8,7 +8,7 @@ from langgraph.types import Command
 
 from src import jd
 from src.chat import answer_question
-from src.config import REQUIRED_KEYS, get_required
+from src.config import setup_problem
 from src.graph import build_graph
 from src.report import save_run
 from src.utils import telemetry_line
@@ -90,8 +90,9 @@ def main():
     parser.add_argument("--no-chat", action="store_true", help="skip the follow-up questions at the end")
     args = parser.parse_args()
 
-    for key in REQUIRED_KEYS:
-        get_required(key)
+    problem = setup_problem()
+    if problem:
+        raise SystemExit(problem)
 
     extra = {"seniority": args.seniority, "remote": args.remote or None, "currency": args.currency}
     extra = {k: v for k, v in extra.items() if v}
