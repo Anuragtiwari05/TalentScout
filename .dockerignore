@@ -1,0 +1,14 @@
+.env
+.git
+.github
+.cache
+venv
+__pycache__
+*.pyc
+samples
+docs
+tests
+evals
+media
+mcp_server.py
+requirements-mcp.txt

@@ -1,0 +1,49 @@
+{
+  "jd": {
+    "title": "Data Analyst",
+    "location": "Bangalore",
+    "work_mode": "Not specified",
+    "summary": "The Data Analyst role drives data\u2011driven decision making by turning raw data into actionable insights. By building dashboards, automating workflows, and ensuring data integrity, the analyst empowers stakeholders to optimize performance and achieve strategic goals.",
+    "responsibilities": [
+      "Create and maintain interactive dashboards and performance metrics for executive reporting",
+      "Identify and implement automation opportunities, including AI\u2011enabled solutions, to streamline processes",
+      "Analyze order management and O2C workflows to uncover inefficiencies",
+      "Ensure data quality by applying standards of accuracy, completeness, timeliness, and consistency",
+      "Support day\u2011to\u2011day operations and data preparation for BI and advanced analytics",
+      "Collaborate with cross\u2011functional teams to validate process data and reports"
+    ],
+    "must_have_skills": [
+      "sql",
+      "python",
+      "data analysis",
+      "power bi",
+      "agile",
+      "sap"
+    ],
+    "nice_to_have_skills": [
+      "tableau",
+      "aws",
+      "etl",
+      "excel",
+      "machine learning"
+    ],
+    "soft_skills": [
+      "communication",
+      "collaboration",
+      "stakeholder management",
+      "teamwork",
+      "problem solving"
+    ],
+    "salary_band": {
+      "min": null,
+      "max": null,
+      "currency": "INR",
+      "period": "annual"
+    }
+  },
+  "grounding": {
+    "checked": 0,
+    "grounded": 0,
+    "removed": 0
+  }
+}

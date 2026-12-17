@@ -10,3 +10,4 @@ fastapi
 uvicorn
 psycopg-pool
 langchain-google-genai
+rank_bm25

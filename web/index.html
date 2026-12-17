@@ -447,7 +447,10 @@ function logStopped() {
 
 async function streamEvents(url, body, onEvent) {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (!res.ok || !res.body) throw new Error(`The server returned ${res.status}.`);
+  if (!res.ok || !res.body) {
+    const detail = await res.json().then((j) => j.detail, () => null);
+    throw new Error(typeof detail === "string" ? detail : `The server returned ${res.status}.`);
+  }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

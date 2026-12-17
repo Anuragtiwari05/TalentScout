@@ -11,7 +11,7 @@ import requests
 from langchain_core.tools import tool
 
 from src.config import JOBSPIPE_API_KEY, get_required
-from src.utils import extract_skills_keyword, record_api_call, submit_in_context
+from src.utils import extract_skills_keyword, neutralise_injection, record_api_call, submit_in_context
 
 API_URL = "https://jsearch.p.rapidapi.com/search-v2"  # plain /search returns 404 on this API version
 API_HOST = "jsearch.p.rapidapi.com"
@@ -22,6 +22,8 @@ RETRY_DELAYS = [1, 2, 4]
 MAX_PAGES = 3
 # Below this many JSearch postings we also ask JobsPipe (JSearch gives 10 per page)
 MIN_FROM_PRIMARY = 20
+# For evals and demos: make every search fail as if the jobs API were down
+SIMULATE_API_ERROR = os.getenv("SCOUT_SIMULATE_API_ERROR") == "1"
 # Words that usually sit next to a pay figure in a job description
 # Where the requirements usually start; the first few hundred characters tend to be company boilerplate
 REQUIREMENTS_HINT = re.compile(
@@ -107,8 +109,8 @@ def _salary_text(job):
     """JSearch's salary string if it has one, else the parts of the description that mention pay."""
     text = job.get("job_salary_string") or job.get("job_salary")
     if text:
-        return str(text)
-    desc = job.get("job_description") or ""
+        return neutralise_injection(str(text))
+    desc = neutralise_injection(job.get("job_description") or "")
     parts = [desc[max(0, m.start() - 60) : m.end() + 60] for m in PAY_HINT.finditer(desc)][:3]
     return " ... ".join(parts) or None
 
@@ -131,10 +133,10 @@ def experience_excerpt(description, size=300):
 def _clean(job):
     # job_city/job_state are often empty; job_location is always filled
     location = ", ".join(x for x in (job.get("job_city"), job.get("job_state")) if x) or job.get("job_location")
-    full_description = job.get("job_description") or ""
+    full_description = neutralise_injection(job.get("job_description") or "")
     return {
         "id": job.get("job_id"),
-        "title": job.get("job_title"),
+        "title": neutralise_injection(job.get("job_title")),
         "company": job.get("employer_name"),
         "location": location or None,
         "salary_min": job.get("job_min_salary"),
@@ -190,11 +192,11 @@ def fetch_jsearch(title, location, country="in", max_days_old=30, pages=1):
 # ---------- JobsPipe (fallback) ----------
 
 def _clean_jobspipe(job):
-    full_description = job.get("description") or ""
+    full_description = neutralise_injection(job.get("description") or "")
     statuses = job.get("employment_statuses") or []
     return {
         "id": f"jobspipe-{job.get('id')}",
-        "title": job.get("job_title"),
+        "title": neutralise_injection(job.get("job_title")),
         "company": job.get("company"),
         "location": job.get("location"),
         # JobsPipe already annualises pay, in the posting's own currency
@@ -202,7 +204,7 @@ def _clean_jobspipe(job):
         "salary_max": job.get("max_annual_salary"),
         "salary_currency": job.get("salary_currency"),
         "salary_period": "YEAR" if job.get("min_annual_salary") or job.get("max_annual_salary") else None,
-        "salary_text": job.get("salary_string"),
+        "salary_text": neutralise_injection(job.get("salary_string")),
         "salary_is_predicted": False,
         "created": job.get("date_posted"),
         "contract_time": ", ".join(statuses) or None,
@@ -264,6 +266,8 @@ def search_jobs(
     Returns a dict with "postings" (list of postings), "total" (number of postings returned),
     "sources_used" (postings per source) and "error" (a message, or None if all went well).
     """
+    if SIMULATE_API_ERROR:
+        return {"postings": [], "total": 0, "sources_used": {}, "error": "Simulated jobs API error (SCOUT_SIMULATE_API_ERROR=1)"}
     backup = None
     if always_fallback:
         # Both sources are wanted anyway, so ask them at the same time

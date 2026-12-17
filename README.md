@@ -2,6 +2,7 @@
 
 An agent that turns a hiring request ("Data Analyst in Bangalore") into an evidence-backed market brief built from live job postings.
 
+[![CI](https://github.com/Anuragtiwari05/TalentScout/actions/workflows/ci.yml/badge.svg)](https://github.com/Anuragtiwari05/TalentScout/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
 ![LangGraph](https://img.shields.io/badge/LangGraph-1.x-1C3C3C)
 ![LangChain](https://img.shields.io/badge/LangChain-1.x-1C3C3C)
@@ -20,6 +21,28 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
 ![The brief](docs/screenshots/brief-header.png)
 *The brief: hiring outlook, summary and key numbers, all computed from live postings.*
 
+## Features
+
+- Clarifying questions for vague requests, optional plan review, live postings from two sources with automatic broadening.
+- Per-posting relevance, seniority and tech/soft skills from one LLM call per batch, run in parallel.
+- Demand, pay percentiles, skill shares, seniority mix and trend vs the last run, all computed in Python.
+- A brief whose every number is checked against those stats ("12/12 numbers verified").
+- **Chat with your brief:** ask follow-up questions; answers come only from the run's postings and stats, cite postings as [P3], and go through the same number check.
+- **JD generator:** a job description built from the brief: responsibilities from phrases common in the postings, must-have and nice-to-have skills by share, salary band from the stats.
+- Telemetry (time, tokens, cost per node), run history, rate limits and a prompt-injection guard.
+- Evals with a CI gate, an MCP server for Claude Desktop, and Docker.
+
+## What's new (Phase 2)
+
+- `POST /api/chat` and a CLI follow-up loop: BM25 retrieval (`rank_bm25`) over the run's postings, answers from the fast Groq model.
+- `POST /api/jd` and `python main.py ... --jd`: a `JobDescription` (Pydantic) plus Markdown.
+- [Evals](#evals): 15 cases, offline by default with deterministic fake LLMs over recorded postings; run in CI on every push.
+- [MCP server](#mcp-server-claude-desktop) with `scout_market` and `get_history` tools.
+- [Docker](#docker): `Dockerfile` and `docker-compose.yml` (optional local Postgres).
+- Safety: at most 6 runs per IP per hour (429 with a friendly message; IPs stored hashed), posting text stripped of
+  instruction-like lines and passed to every prompt inside `<postings>` delimiters marked as data, and request validation
+  (length limits, no HTML).
+
 ## What's new (Phase 1)
 
 - **One LLM call per batch tells us everything about a posting:** is it really this role, what level is it
@@ -35,7 +58,7 @@ An agent that turns a hiring request ("Data Analyst in Bangalore") into an evide
   in the brief JSON, the Markdown and the stream's `done` message.
 - **Run history and trends** (with `DATABASE_URL`): each run is saved; the next run for the same role and city
   reports how postings and median pay moved. `GET /api/history?limit=20` lists recent runs.
-- **Tests:** `pip install -r requirements-dev.txt && pytest` (47 unit tests, no network or keys needed).
+- **Tests:** `pip install -r requirements-dev.txt && pytest` (no network or keys needed).
 
 See [CHANGELOG.md](CHANGELOG.md) for the decisions behind these.
 
@@ -208,11 +231,103 @@ python main.py --role "Engineer" --location "Texas" --seniority mid --remote --c
 | `--max-analyse` | Analyse at most this many postings |
 | `--out` | Output folder (default `samples/<role>-<location>`) |
 
+After a CLI run you can ask follow-up questions (Enter on an empty line quits; `--no-chat` skips it), and
+`--jd` also writes `jd.md` and `jd.json` next to the brief.
+
 Web UI:
 
 ```bash
 uvicorn app:app --reload        # http://127.0.0.1:8000
 ```
+
+API:
+
+| Endpoint | What it does |
+|---|---|
+| `POST /api/run` | Start a run; NDJSON stream of `start`, `step`, `interrupt`, `continue`, `done`, `error`, `ping` |
+| `POST /api/resume` | Answer a pause (questions or plan review) |
+| `POST /api/continue` | Pick a run up from its last checkpoint |
+| `POST /api/chat` | `{thread_id, question}` -> NDJSON `answer`, `citations` (`[{id, title, company, url}]`), `grounding` |
+| `POST /api/jd` | `{thread_id}` -> `{jd, markdown, grounding}` |
+| `GET /api/history?limit=20` | Recent runs (needs `DATABASE_URL`) |
+
+`/api/run` allows 6 new runs per IP per hour (`RATE_LIMIT_PER_HOUR`, 0 turns it off).
+
+## Evals
+
+`evals/cases.yaml` has 15 cases: a clear request, ambiguous ones (Engineer in Texas, Developer in India), a niche
+role with no postings, "idk" answers, junior and senior filters, currency conversion both ways, malformed salary
+text, prompt injection inside postings, a simulated jobs API error, and three more clear roles.
+
+```bash
+python evals/run_evals.py           # offline: recorded postings + deterministic fake LLMs, no keys (CI runs this)
+python evals/run_evals.py --live    # real APIs and models, --max-analyse 15
+```
+
+Each case is checked for: no crash, asked when it should, broadened exactly when the rule says so, a valid brief
+schema, 100% grounded numbers, an outlook consistent with the rules, and a clean soft/tech split, plus its own
+expectations (postings, outlook, currency, seniority levels, notes, errors, chat citations, JD skills). The fake
+brief writer always invents one number in its first draft, so every case exercises the grounding guardrail.
+Latest offline results ([evals/results.md](evals/results.md)):
+
+Mode: **offline** (cached postings, fake LLMs). Generated 2026-12-18 01:30 by `python evals/run_evals.py`.
+
+**Score: 137/137 checks passed (100%); 15/15 cases fully passing.**
+
+| Case | Checks passed | Notes |
+|---|---|---|
+| clear-data-analyst-bangalore | 10/10 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [10, 20, 38] |
+| ambiguous-engineer-texas | 9/9 | grounded 6/6, fixed 1; Hard to fill (rules: Hard to fill); fetches [10, 10, 10] |
+| ambiguous-developer-india | 9/9 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [9, 17, 35] |
+| vague-answers-idk | 10/10 | grounded 6/6, fixed 1; Hard to fill (rules: Hard to fill); fetches [10, 10, 10] |
+| niche-underwater-welder-shimla | 10/10 | grounded 1/1; Hard to fill (rules: Hard to fill); fetches [0, 0, 0] |
+| seniority-junior | 9/9 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [18, 28, 45] |
+| seniority-senior | 8/8 | grounded 6/6, fixed 1; Hard to fill (rules: Hard to fill); fetches [10, 20, 37] |
+| currency-inr-to-usd | 7/7 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [10, 20, 38] |
+| currency-usd-to-inr | 9/9 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [15, 15, 15] |
+| malformed-salary-text | 10/10 | grounded 9/9, fixed 1; Favourable (rules: Favourable); fetches [32] |
+| prompt-injection-in-postings | 9/9 | grounded 11/11, fixed 1; Competitive (rules: Competitive); fetches [31] |
+| api-error | 11/11 | grounded 1/1; Hard to fill (rules: Hard to fill); fetches [0, 0, 0] |
+| clear-ai-engineer-mumbai | 9/9 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [9, 18, 37] |
+| clear-full-stack-mumbai | 9/9 | grounded 8/8, fixed 1; Favourable (rules: Favourable); fetches [10, 20, 39] |
+| clear-backend-austin | 8/8 | grounded 9/9, fixed 1; Hard to fill (rules: Hard to fill); fetches [10, 10, 10] |
+
+## MCP server (Claude Desktop)
+
+`mcp_server.py` exposes the agent over MCP (stdio):
+
+- `scout_market(role, location, seniority?, currency?, answers?)`: returns the brief JSON, or
+  `{"status": "needs_clarification", "questions": [...]}` so the client can call again with `answers`.
+- `get_history(limit)`: recent runs.
+
+```bash
+pip install -r requirements.txt -r requirements-mcp.txt
+```
+
+Claude Desktop config (`claude_desktop_config.json`); keys can also come from the project's `.env`:
+
+```json
+{
+  "mcpServers": {
+    "talent-market-scout": {
+      "command": "python",
+      "args": ["/absolute/path/to/TalentScout/mcp_server.py"],
+      "env": { "GROQ_API_KEY": "your-groq-key", "RAPIDAPI_KEY": "your-rapidapi-key" }
+    }
+  }
+}
+```
+
+It isn't deployed to Vercel (listed in `.vercelignore`). `MCP_MAX_ANALYSE` (default 40) keeps calls short.
+
+## Docker
+
+```bash
+docker compose up --build                 # http://localhost:8000, settings from .env
+docker compose --profile db up --build    # plus a local Postgres; set DATABASE_URL=postgresql://scout:scout@db:5432/scout in .env
+```
+
+The image is `python:3.12-slim` running uvicorn as a non-root user.
 
 Deploying: see [DEPLOY.md](DEPLOY.md).
 
@@ -258,7 +373,8 @@ What the assessment asks for, and where it is:
 - [x] Parallel analysis with `Send` fan-out and a merge node
 - [x] Grounding check on every number in the brief
 - [x] Per-node telemetry (time, tokens, cost) and run history with trends
-- [x] Unit tests (`pytest`)
+- [x] Unit tests (`pytest`) and offline evals, both in CI
+- [x] Chat with the brief, JD generator, MCP server, Docker, rate limits
 
 Batching for 200+ postings is implemented but not load-tested on the free API quota.
 
@@ -266,14 +382,17 @@ Batching for 200+ postings is implemented but not load-tested on the free API qu
 
 ```
 .
-├── app.py              FastAPI app: NDJSON stream, run and resume endpoints
-├── main.py             CLI
+├── app.py              FastAPI app: NDJSON stream, run/resume/chat/jd/history, rate limit, validation
+├── main.py             CLI (run, --jd, follow-up questions)
+├── mcp_server.py       MCP server for Claude Desktop
 ├── src/
 │   ├── graph.py        Graph wiring, Postgres checkpointer and store
 │   ├── nodes.py        One function per node
 │   ├── tools.py        search_jobs tool: JSearch + JobsPipe, cache, dedupe
 │   ├── utils.py        Salary parsing, stats, skills, seniority, outlook rules, telemetry, grounding
 │   ├── history.py      Run history in Postgres, trends between runs
+│   ├── chat.py         Chat with a brief: BM25 retrieval, cited and grounded answers
+│   ├── jd.py           Job description generator
 │   ├── llm.py          Groq models, fallback chain, structured output
 │   ├── schemas.py      Pydantic models for LLM output and the brief
 │   ├── state.py        AgentState
@@ -281,6 +400,9 @@ Batching for 200+ postings is implemented but not load-tested on the free API qu
 │   └── config.py       Environment variables
 ├── web/index.html      Single-page UI
 ├── tests/              pytest unit tests
+├── evals/              Eval cases, runner, fake LLMs, recorded postings, results
+├── Dockerfile, docker-compose.yml
+├── .github/workflows/  CI: tests + offline evals
 ├── samples/            Two sample runs
 ├── docs/               Graph diagram and screenshots
 ├── WRITEUP.md          Design write-up

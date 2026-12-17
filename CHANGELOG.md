@@ -1,5 +1,82 @@
 # Changelog
 
+## Phase 2: chat with brief, JD generator, evals + CI, MCP server, Docker, rate limits
+
+### Chat with your brief (`src/chat.py`)
+- BM25 (`rank_bm25`) over each posting's title, company, location, salary text, skills (the LLM's per-posting
+  skills from `batch_results`, else keyword skills) and description, built from the checkpointed state
+  (`graph.get_state`). Postings are numbered P1..Pn in run order, so a citation always means the same posting.
+- Decision: pay questions ("which pays most?") lift postings that state pay, since BM25 alone can't match "pays" to "8-12 LPA".
+- Top 8 postings plus the stats go to the fast Groq model with rules: only this data, cite [P3], say "not in the
+  data" otherwise. Posting text sits inside `<postings>` tags.
+- Grounding: numbers must appear in the stats or the retrieved postings. One regeneration with the bad numbers;
+  any sentence still unsupported is removed and the answer says so.
+- Found in the smoke run: the model sometimes writes `[ P14 ]`; citations now accept spaces and lower case and
+  are normalised to `[P14]`.
+- `POST /api/chat` streams `answer`, `citations` and a `grounding` line. Decision: the answer is sent whole, after the
+  check, rather than token by token, because a streamed sentence can't be taken back if its number fails the check.
+  The UI can still type it out.
+- CLI: "Ask a follow-up (Enter to quit):" after every run (`--no-chat` to skip).
+
+### JD generator (`src/jd.py`)
+- The model writes only the summary and responsibilities, from up to 25 responsibility-like sentences common in
+  the postings (start with an action verb, 4-25 words, counted across postings). Title, must-have skills (tech
+  skills in at least 25% of postings, max 6, else the top 3), nice-to-have (next 5), soft skills, salary band
+  (the brief's band, else p25-p75, else "to be discussed") and work mode come from code.
+- Any summary sentence or bullet with a number not in the stats is dropped. Without an LLM, the most common
+  phrases are used as they are.
+- `POST /api/jd` returns `{jd, markdown, grounding}`; the CLI's `--jd` writes `jd.md` and `jd.json`.
+
+### Evals (`evals/`)
+- 15 cases in `cases.yaml`. Offline mode (default) replays recorded JSearch pages with deterministic fake LLMs
+  (`evals/fakes.py`) that ask about vague requests, plan from answers, judge postings by rules, and write a brief
+  whose first draft always contains one invented number. One case keeps the bad number after regeneration, so the
+  template fallback is exercised too. `--live` uses the real APIs with `--max-analyse 15`.
+- Fixtures: `--record` runs against `.cache` and copies the files actually read into `evals/fixtures/cache`, slimmed
+  to the fields the agent uses (788 KB). JobsPipe is skipped offline because its cache key contains today's date.
+- Synthetic fixtures (malformed salary text, prompt injection, empty results) are generated as raw JSearch jobs and
+  go through the normal cleaning, so the injection guard is tested where it runs.
+- `SCOUT_SIMULATE_API_ERROR=1` (or `tools.SIMULATE_API_ERROR`) makes `search_jobs` fail, for the API error case.
+- Checks: no crash, asked when expected, broadened exactly when the rule says (recomputed after every fetch),
+  schema, 100% grounded, outlook equal to the rules (live mode: may differ if a reason is given), soft/tech split,
+  and per-case expectations. Results: `evals/results.md`, 137/137 offline.
+- First recording showed 2 failures that were bugs in the check (it read the plan after `broaden` widened it);
+  the check now records the plan as `plan_search` made it.
+
+### CI
+- `.github/workflows/ci.yml`: Python 3.12, `requirements.txt` + `requirements-dev.txt` (pytest, pyyaml), pytest,
+  offline evals, eval table in the job summary. No secrets.
+
+### MCP server
+- `mcp_server.py` with `scout_market` and `get_history`. Decision: the installed SDK is `mcp` 2.x, where FastMCP
+  was renamed `MCPServer`; the server imports `MCPServer` and falls back to `FastMCP` for 1.x
+  (`requirements-mcp.txt`: `mcp>=1.9`).
+- If answers were given but the agent still asks, the remaining questions get "no preference", so one follow-up call is
+  always enough. Plan review is auto-approved. Not deployed to Vercel.
+
+### Docker
+- `python:3.12-slim`, non-root user, uvicorn on 8000. Compose runs the app, plus Postgres 16 under the `db` profile.
+  Built and started locally: `/` and `/api/health` return 200.
+
+### Safety and limits
+- Rate limit on `POST /api/run` only (resume, continue, chat and JD belong to a run already counted): 6 per IP per
+  hour, in a `run_limits` table when `DATABASE_URL` works, else in memory. IPs are stored as a SHA-256 prefix,
+  never as they are. The client IP is the first `X-Forwarded-For` entry (Vercel). `RATE_LIMIT_PER_HOUR=0` turns it off.
+  429 body: `{"detail": "...try again in about N minutes.", "retry_after": seconds}` plus a `Retry-After` header.
+- Prompt-injection guard: at ingestion (`tools._clean`), sentences that address a model ("ignore previous
+  instructions", "you are now", "system:", "act as an AI") and fake delimiter tags are removed from titles,
+  descriptions and salary text. Every prompt that carries posting text wraps it in `<postings>` (stats in `<stats>`)
+  with a system rule that tagged text is data.
+- Validation: role and location 2-80 characters, options up to 64, questions up to 500; anything with `<`, `>`,
+  HTML entities or `javascript:` is refused. Errors come back as one readable `detail` sentence (422).
+- Web UI: the only change is that a non-200 response shows the server's `detail` message (so the 429 and
+  validation messages are visible) instead of "The server returned 429".
+
+### Smoke run
+- One live run: Data Analyst, Bangalore, `--max-analyse 20 --jd` with one follow-up question. 17.1 s, 7 LLM calls,
+  est. $0.0026, 9/9 numbers verified; JD written; chat answer 3/3 numbers verified. That run exposed the spaced
+  citation format (fixed above, with a test). `samples/data-analyst-bangalore` now holds this run, including `jd.md`.
+
 ## Phase 1: posting intelligence, Send parallelism, grounding, telemetry, history, tests
 
 ### Posting intelligence

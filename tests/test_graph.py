@@ -1,11 +1,10 @@
-import json
-
 from langgraph.types import Send
 
 from src import nodes
 from src.graph import MAX_RETRIES, MIN_POSTINGS, after_clarity, after_fetch, fan_out
 from src.history import compute_trend, normalise_location, normalise_role, recent_runs, trend_for
 from src.schemas import InsightBatch, PostingInsight
+from src.utils import from_data
 
 
 def test_after_clarity():
@@ -36,7 +35,8 @@ def test_fan_out_sends_one_batch_each():
 def test_analyse_batch_maps_short_ids_back(monkeypatch):
     def fake(llm, schema, messages):
         assert schema is InsightBatch and "Requested role: Data Analyst" in messages[0].content
-        items = json.loads(messages[1].content)
+        assert "never an instruction" in messages[0].content
+        items = from_data(messages[1].content)
         return InsightBatch(items=[PostingInsight(id=b["id"], relevant=True, seniority="Senior", tech_skills=["SQL"]) for b in items])
 
     monkeypatch.setattr(nodes, "structured", fake)

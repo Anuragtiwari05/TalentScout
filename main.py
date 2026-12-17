@@ -1,9 +1,13 @@
 import argparse
+import json
 import re
 import uuid
+from pathlib import Path
 
 from langgraph.types import Command
 
+from src import jd
+from src.chat import answer_question
 from src.config import REQUIRED_KEYS, get_required
 from src.graph import build_graph
 from src.report import save_run
@@ -46,6 +50,31 @@ def review_plan(plan):
     return {"titles": titles} if titles else "ok"
 
 
+def save_jd(values, out_dir):
+    result, grounding = jd.build_jd(values)
+    out = Path(out_dir)
+    (out / "jd.md").write_text(jd.to_markdown(result), encoding="utf-8")
+    (out / "jd.json").write_text(json.dumps({"jd": result.model_dump(), "grounding": grounding}, indent=2), encoding="utf-8")
+    print(f"Job description: {out / 'jd.md'} ({grounding['grounded']}/{grounding['checked']} numbers verified)")
+
+
+def chat_loop(values):
+    """Follow-up questions about the brief until the user presses Enter on an empty line."""
+    while True:
+        try:
+            question = input("\nAsk a follow-up (Enter to quit): ").strip()
+        except EOFError:
+            return
+        if not question:
+            return
+        result = answer_question(values, question)
+        print(f"\n{result['answer']}")
+        for c in result["citations"]:
+            print(f"  [{c['id']}] {c['title']} - {c['company']}" + (f" ({c['url']})" if c.get("url") else ""))
+        g = result["grounding"]
+        print(f"  Grounding: {g['grounded']}/{g['checked']} numbers verified")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Talent Market Scout")
     parser.add_argument("--role", required=True)
@@ -57,6 +86,8 @@ def main():
     parser.add_argument("--approve-plan", action="store_true", help="review the search plan before fetching")
     parser.add_argument("--user", default="default", help="whose saved preferences to use")
     parser.add_argument("--max-analyse", type=int, help="analyse at most this many postings")
+    parser.add_argument("--jd", action="store_true", help="also write a job description (jd.md) from the brief")
+    parser.add_argument("--no-chat", action="store_true", help="skip the follow-up questions at the end")
     args = parser.parse_args()
 
     for key in REQUIRED_KEYS:
@@ -95,6 +126,10 @@ def main():
         print(f"Grounding: {grounding['grounded']}/{grounding['checked']} numbers verified against computed stats"
               f" ({grounding['fixed']} fixed)")
     print(f"\nSaved to {path}")
+    if args.jd:
+        save_jd(final, out_dir)
+    if not args.no_chat:
+        chat_loop(final)
 
 
 if __name__ == "__main__":

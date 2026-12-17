@@ -40,7 +40,7 @@ def normalise_location(text):
     return LOCATION_ALIASES.get(city, city)
 
 
-def _connect():
+def connect():
     global _table_ready
     import psycopg
     from psycopg.rows import dict_row
@@ -63,7 +63,7 @@ def save_run(role, location, stats, brief, telemetry):
     salary = stats.get("salary") or {}
     top = [{"skill": s["skill"], "share": s["share"]} for s in (stats.get("tech_skills") or [])[:10]]
     try:
-        with _connect() as conn:
+        with connect() as conn:
             conn.execute(
                 "INSERT INTO runs (role_norm, location_norm, postings, median_salary, currency, disclosed_share,"
                 " outlook, top_skills, telemetry) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
@@ -82,7 +82,7 @@ def previous_run(role, location):
     if not DATABASE_URL:
         return None
     try:
-        with _connect() as conn:
+        with connect() as conn:
             return conn.execute(
                 "SELECT created_at, postings, median_salary, currency FROM runs"
                 " WHERE role_norm = %s AND location_norm = %s ORDER BY created_at DESC LIMIT 1",
@@ -134,7 +134,7 @@ def recent_runs(limit=20):
     if not DATABASE_URL:
         return []
     try:
-        with _connect() as conn:
+        with connect() as conn:
             rows = conn.execute(
                 "SELECT id, created_at, role_norm, location_norm, postings, median_salary, currency,"
                 " disclosed_share, outlook, top_skills, telemetry FROM runs ORDER BY created_at DESC LIMIT %s",

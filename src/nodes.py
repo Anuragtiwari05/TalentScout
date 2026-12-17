@@ -27,7 +27,9 @@ from src.tools import dedupe, search_jobs
 from src.utils import (
     COUNTRY_CURRENCY,
     FX_TO_INR,
+    DATA_RULE,
     SOFT_SKILLS,
+    as_data,
     confidence_for,
     demand_stats,
     extract_skills_keyword,
@@ -436,9 +438,9 @@ def analyse_batch(payload: dict):
             "managing people lead. unknown if there are no signals.\n"
             "- tech_skills: concrete tools, languages, technologies and methods (short names, e.g. 'python', 'sql').\n"
             "- soft_skills: people skills (e.g. 'communication', 'teamwork', 'leadership').\n"
-            "Return one item per posting, with its id copied exactly.\n\n" + payload["role_context"]
+            "Return one item per posting, with its id copied exactly.\n" + DATA_RULE + "\n\n" + payload["role_context"]
         ),
-        HumanMessage(json.dumps(batch)),
+        HumanMessage(as_data("postings", batch)),
     ]
     items, error = {}, None
     try:
@@ -755,8 +757,9 @@ def write_brief(state: AgentState):
                 "You may disagree, but then explain why in outlook_reason.\n"
                 + ("- If there is a trend, mention how postings and pay changed since the previous run.\n" if stats.get("trend") else "")
                 + ("- Data is thin (under 30 postings): say so in the summary.\n" if n < 30 else "")
+                + DATA_RULE
             ),
-            HumanMessage(json.dumps({"stats": stats_for_llm, "run_notes": notes_for_llm}, indent=2, default=str)),
+            HumanMessage(as_data("stats", {"stats": stats_for_llm, "run_notes": notes_for_llm})),
         ]
         try:
             draft = _tidy(structured(get_llm(), MarketBrief, messages), state, stats, hint)

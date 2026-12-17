@@ -1,29 +1,23 @@
 {
-  "summary": "The analysis is based on a thin sample of 20 recent postings, indicating steady demand for Data Analyst roles in Bangalore. Core technical skills are SQL and Python, while communication is the most cited soft skill. No salary data were disclosed, so compensation insights are unavailable.",
+  "summary": "With only 20 postings analyzed, the data set is thin, but demand for Data Analysts in Bangalore remains steady. SQL and Python dominate the skill requirements, though salary information is unavailable.",
   "insights": [
     {
       "dimension": "demand",
-      "text": "20 postings in the last 30 days show steady demand for Data Analyst roles in Bangalore.",
+      "text": "20 Data Analyst postings in Bangalore, with 5 posted in the last week, indicating steady demand.",
       "confidence": "Medium",
       "postings_count": 20
     },
     {
       "dimension": "compensation",
-      "text": "No salary information disclosed in any posting, so compensation trends cannot be assessed.",
+      "text": "Salary information is unavailable; pay data is too thin to draw conclusions.",
       "confidence": "Low",
       "postings_count": 0
     },
     {
       "dimension": "skills",
-      "text": "SQL appears in 85% of postings and Python in 55%, making them the core technical competencies for Data Analyst roles.",
+      "text": "SQL appears in 85% of postings, followed by Python (55%) and Data Analysis (45%); Power BI (35%) and Agile (30%) are also common, while communication is the top soft skill (50%).",
       "confidence": "Medium",
       "postings_count": 20
-    },
-    {
-      "dimension": "skills",
-      "text": "Communication is highlighted in 60% of postings, underscoring its importance as a soft skill.",
-      "confidence": "Medium",
-      "postings_count": 12
     }
   ],
   "recommendations": {
@@ -37,7 +31,8 @@
     "lead_skills": [
       "SQL",
       "Python",
-      "Data Analysis"
+      "Data Analysis",
+      "Power BI"
     ]
   },
   "hiring_outlook": "Favourable",
@@ -51,12 +46,12 @@
       "Removed 52 duplicates",
       "Fetched 52 unique postings for 4 title(s), dropped 0 with unrelated titles.",
       "Analysing 20 postings in 3 batch(es) of up to 8, at most 3 at a time.",
-      "Skills for 1 postings came from keyword matching only (the LLM returned none).",
+      "Skills for 2 postings came from keyword matching only (the LLM returned none).",
       "No pay range: fewer than 3 postings disclose pay.",
       "Analysed 3 batch(es) in parallel, 0 failed.",
-      "Pay data too thin; no salary band provided.",
+      "Salary data is too thin; no pay range provided.",
       "Model used: openai/gpt-oss-120b",
-      "6/6 numbers verified against computed stats."
+      "9/9 numbers verified against computed stats."
     ]
   },
   "telemetry": {
@@ -69,18 +64,18 @@
         "cost_usd": 0.0
       },
       "check_clarity": {
-        "ms": 5702,
+        "ms": 4769,
         "runs": 1,
         "tokens_in": 316,
         "tokens_out": 109,
-        "cost_usd": 0.000104
+        "cost_usd": 0.000113
       },
       "plan_search": {
-        "ms": 949,
+        "ms": 868,
         "runs": 1,
         "tokens_in": 308,
         "tokens_out": 230,
-        "cost_usd": 0.000132
+        "cost_usd": 0.000184
       },
       "approve_plan": {
         "ms": 0,
@@ -90,11 +85,11 @@
         "cost_usd": 0.0
       },
       "fetch_postings": {
-        "ms": 10347,
+        "ms": 3940,
         "runs": 1,
         "tokens_in": 413,
         "tokens_out": 77,
-        "cost_usd": 0.00012
+        "cost_usd": 0.000108
       },
       "analyse": {
         "ms": 0,
@@ -104,29 +99,29 @@
         "cost_usd": 0.0
       },
       "analyse_batch": {
-        "ms": 21371,
+        "ms": 15953,
         "runs": 3,
-        "tokens_in": 5535,
-        "tokens_out": 3344,
-        "cost_usd": 0.002181,
-        "wall_ms": 10388
+        "tokens_in": 5571,
+        "tokens_out": 3279,
+        "cost_usd": 0.001401,
+        "wall_ms": 5749
       },
       "merge_analysis": {
-        "ms": 130,
+        "ms": 80,
         "runs": 1,
         "tokens_in": 0,
         "tokens_out": 0,
         "cost_usd": 0.0
       },
       "write_brief": {
-        "ms": 2773,
+        "ms": 1671,
         "runs": 1,
-        "tokens_in": 2493,
-        "tokens_out": 1120,
-        "cost_usd": 0.000888
+        "tokens_in": 2115,
+        "tokens_out": 856,
+        "cost_usd": 0.000831
       },
       "finish": {
-        "ms": 102,
+        "ms": 70,
         "runs": 1,
         "tokens_in": 0,
         "tokens_out": 0,
@@ -135,28 +130,28 @@
     },
     "models": {
       "openai/gpt-oss-120b": {
-        "calls": 5,
-        "tokens_in": 5664,
-        "tokens_out": 2855,
-        "cost_usd": 0.002563
+        "calls": 4,
+        "tokens_in": 3152,
+        "tokens_out": 1272,
+        "cost_usd": 0.001236
       },
       "openai/gpt-oss-20b": {
-        "calls": 2,
-        "tokens_in": 3401,
-        "tokens_out": 2025,
-        "cost_usd": 0.000863
+        "calls": 3,
+        "tokens_in": 5571,
+        "tokens_out": 3279,
+        "cost_usd": 0.001401
       }
     },
-    "total_ms": 30391,
-    "total_cost_usd": 0.003426,
-    "tokens_in": 9065,
-    "tokens_out": 4880,
+    "total_ms": 17147,
+    "total_cost_usd": 0.002637,
+    "tokens_in": 8723,
+    "tokens_out": 4551,
     "llm_calls": 7,
-    "api_calls": 8
+    "api_calls": 0
   },
   "grounding": {
-    "checked": 6,
-    "grounded": 6,
+    "checked": 9,
+    "grounded": 9,
     "fixed": 0,
     "regenerated": false,
     "templated_sentences": 0,
